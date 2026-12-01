@@ -56,6 +56,25 @@ export const NODES: AtlasNode[] = [
     engine: "form:sonnet-shakespearean",
   },
   {
+    id: "sonnet-spenserian",
+    kind: "form",
+    label: t("Spenserian sonnet", "sonnet spensérien", "spenserovský sonet"),
+    gloss: t(
+      "Three quatrains chained by their rhymes and a couplet: ABAB BCBC CDCD EE. Each quatrain picks up the last rhyme of the one before, so the argument cannot stop to breathe until the couplet. Spenser's Amoretti (1595) is the form's whole monument.",
+      "Trois quatrains enchaînés par leurs rimes et un distique : ABAB BCBC CDCD EE. Chaque quatrain reprend la dernière rime du précédent : l'argument ne reprend son souffle qu'au distique. Les Amoretti de Spenser (1595) en sont tout le monument.",
+      "Tři čtyřverší zřetězená rýmem a dvojverší: ABAB BCBC CDCD EE. Každé čtyřverší přebírá poslední rým předchozího, takže se úvaha nadechne až u dvojverší. Celým pomníkem té formy jsou Spenserovy Amoretti (1595).",
+    ),
+    era: [1595],
+    langs: ["en"],
+    links: ["sonnet-shakespearean", "sonnet-petrarchan", "terza-rima", "iambic-pentameter", "cross-rhyme", "volta"],
+    exercise: t(
+      "Write ABAB BCBC: make the fifth line rhyme with the fourth, and feel the second quatrain start inside the first.",
+      "Écrivez ABAB BCBC : faites rimer le cinquième vers avec le quatrième, et sentez le second quatrain commencer dans le premier.",
+      "Napište ABAB BCBC: zrýmujte pátý verš se čtvrtým a pocítíte, že druhé čtyřverší začíná už v prvním.",
+    ),
+    engine: "form:sonnet-spenserian",
+  },
+  {
     id: "sonnet-french",
     kind: "form",
     label: t("French sonnet", "sonnet français (régulier)", "francouzský sonet"),
@@ -141,6 +160,26 @@ export const NODES: AtlasNode[] = [
       "Écrivez une strophe d'ottava rima : six vers graves, puis un distique qui les dégonfle.",
       "Napište jednu oktávu: šest vážných veršů a dvojverší, které je zesměšní.",
     ),
+    engine: "form:ottava-rima",
+  },
+  {
+    id: "rhyme-royal",
+    kind: "form",
+    label: t("rhyme royal", "rime royale (septain de Chaucer)", "královská sloka (rhyme royal)"),
+    gloss: t(
+      "Seven iambic pentameters rhymed ABABBCC: a quatrain, then a couplet locked to it by the B rhyme, then a couplet that closes. Chaucer brought it into English in Troilus and Criseyde (c. 1385); Shakespeare used it for The Rape of Lucrece (1594).",
+      "Sept pentamètres iambiques rimés ABABBCC : un quatrain, puis un distique que la rime B lui verrouille, puis un distique qui ferme. Chaucer l'introduit en anglais dans Troïlus et Criseyde (vers 1385) ; Shakespeare l'emploie pour Le Viol de Lucrèce (1594).",
+      "Sedm pětistopých jambů s rýmy ABABBCC: čtyřverší, k němu rýmem B přimknuté dvojverší a dvojverší závěrečné. Do angličtiny ji uvedl Chaucer v Troilovi a Kriseidě (kolem 1385); Shakespeare jí napsal Znásilnění Lukrécie (1594).",
+    ),
+    era: [1385],
+    langs: ["en"],
+    links: ["ottava-rima", "iambic-pentameter", "heroic-couplet", "shakespeare", "cross-rhyme"],
+    exercise: t(
+      "Write one ABABBCC stanza: let the fifth line, by rhyming back, change what the first four meant.",
+      "Écrivez une strophe ABABBCC : que le cinquième vers, en rimant en arrière, change le sens des quatre premiers.",
+      "Napište jednu sloku ABABBCC: ať pátý verš zpětným rýmem změní smysl prvních čtyř.",
+    ),
+    engine: "form:rhyme-royal",
   },
   {
     id: "rondeau",
@@ -591,6 +630,7 @@ export const NODES: AtlasNode[] = [
       "Écrivez un quatrain AABA dont le troisième vers, non rimé, ouvre une porte que le quatrième referme.",
       "Napište čtyřverší AABA, jehož nerýmovaný třetí verš otevře dveře, které čtvrtý zavře.",
     ),
+    engine: "form:rubai",
   },
   {
     id: "folk-song-stanza",

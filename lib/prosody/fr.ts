@@ -2,7 +2,7 @@
  * French versification: classical syllable counting (e muet, elision, diérèse/synérèse,
  * h aspiré), césure, rhyme gender and richness, and a rough grapheme→phoneme for rhymes.
  */
-import { chunkBySpans, isFunctionWord, lower, type Token } from "./text";
+import { chunkBySpans, isFunctionWord, lower, spoken, type Token } from "./text";
 import type { Ending, RhymeInfo, Syllable, Word } from "./types";
 
 const VOWELS = "aàâeéèêëiîïoôuùûüyœæ";
@@ -19,7 +19,9 @@ const ENT_NOUNS = new Set(
 );
 
 /** Words whose final -er sounds [ɛʁ]. */
-const ER_SOUNDED = new Set(`mer fer ver cher fier hier hiver amer enfer éther cancer cuiller lucifer jupiter magister`.split(/\s+/));
+const ER_SOUNDED = new Set(
+  `mer fer ver cher fier hier hiver amer enfer éther cancer cuiller lucifer jupiter magister vers envers univers travers divers pervers revers tiers`.split(/\s+/),
+);
 
 /** Words whose final consonant is pronounced. */
 const FINAL_SOUNDED = new Set(`fils os hélas mars ours jadis maïs oasis lys as est ouest sud net dot fat mat christ plus tous`.split(/\s+/));
@@ -59,9 +61,16 @@ export function startsWithVowelSound(word: string): boolean {
   return isV(w[0]);
 }
 
+/** -ieux / -ieur words said in one syllable (dieux, mieux, plusieurs); the others are adjectives with diérèse (mystéri-eux). */
+const IEU_SYNERESE = /^(?:a?dieux?|cieux|(?:mi)?lieux?|mieux|vieux|yeux|pieux?|[ée]pieux?|essieux?|messieurs|monsieur|plusieurs|sieurs?)$/;
+
 /** Length-preserving normalisation that turns silent vowel letters and glides into consonant markers. */
 function mask(w: string): string {
   return w
+    // Sixteenth-century spellings: seray, moy, huy, joye, royne — a y after a vowel is an i (but pays, abbaye keep theirs).
+    .replace(/(?<=[aeou])y(?![aeiouéèêàâîôû])/g, (m, off: number, str: string) => (/^(pays|abbay)/.test(str) ? m : "i"))
+    .replace(/^jehan/, "j__an") // Jehan, Jehanne: Jean, Jeanne
+    .replace(/^lou(?=is)/, "l_u") // Louis is one syllable
     .replace(/qu(?=[aeiouyéèêàâîô])/g, "k_")
     .replace(/gu(?=[eiéèêy])/g, "g_")
     .replace(/ge(?=[aouâô])/g, "j_")
@@ -70,16 +79,18 @@ function mask(w: string): string {
     .replace(/(?<=[aeouéè])ill/g, "J__")
     .replace(/(?<=[^aeiouyéèêàâîôû])ill(?=e|es|ent|er|a|o|on|ai)/g, (m, off: number, str: string) => (/^(ville|mille|tranquille|lille|villa|million)/.test(str) ? "ill" : "iJ_"))
     .replace(/(?<=[aeou])il$/, "J_")
-    .replace(/(?<=œ)il$/, "J_");
+    .replace(/(?<=œ)il$/, "J_")
+    // cueillir, recueil, orgueil, cercueil: the u only keeps the c / g hard, the nucleus is the e.
+    .replace(/(?<=[cg])u(?=eJ)/g, "_");
 }
 
-const SINGLE = ["eau", "œu", "oeu", "ai", "aî", "ei", "eî", "au", "eu", "eû", "ou", "où", "oû", "oi", "oî", "ui", "œ", "æ"];
+const SINGLE = ["eau", "œu", "oeu", "eoi", "ai", "aî", "ei", "eî", "au", "eu", "eû", "ou", "où", "oû", "oi", "oî", "ui", "aa", "œ", "æ"];
 
 /**
  * Nucleus spans inside one vowel cluster (offsets relative to the cluster).
  * prevCons: consonants before the cluster, for the consonant+liquid diérèse rule.
  */
-function clusterSpans(cl: string, prevCons: string, final: boolean, isOui: boolean, after = ""): { spans: [number, number][]; dierese: boolean } {
+function clusterSpans(cl: string, prevCons: string, final: boolean, isOui: boolean, after = "", word = ""): { spans: [number, number][]; dierese: boolean } {
   if (isOui) return { spans: [[0, cl.length]], dierese: false };
   let coreLen = cl.length;
   // Mute e after a vowel: joie, pensée (final), dévouement, gaieté, paiera (inside) — absorbed into the previous nucleus.
@@ -113,6 +124,8 @@ function clusterSpans(cl: string, prevCons: string, final: boolean, isOui: boole
         dierese = true; // vi-o-lon, na-ti-on, ri-ant, di-a-mant
       } else if (LIQUID_CLUSTER.test(prevCons)) {
         dierese = true; // pri-er, ou-bli-er
+      } else if (b.startsWith("eu") && /ieu(?:x|r|rs|se|ses|re|res)?$/.test(word) && /[aeiouyéèêàâîôû]/.test(word.replace(/ieu(?:x|r|rs|se|ses|re|res)?$/, "")) && !IEU_SYNERESE.test(word)) {
+        dierese = true; // mys-té-ri-eux, au-da-ci-eux, su-pé-ri-eur — but dieux, mieux, plu-sieurs
       } else merge = true; // ciel, bien, pied, pitié, dieu
     } else if (a === "u") {
       dierese = true; // cru-el, nu-ée, du-el
@@ -200,7 +213,7 @@ function countPart(w: string, allowMute: boolean): FrWordCount {
       let j = i;
       while (j + 1 < m.length && isV(m[j + 1])) j++;
       const final = j === m.length - 1;
-      const r = clusterSpans(m.slice(i, j + 1), prevCons.replace(/[_J]/g, ""), final, isOui, m.slice(j + 1));
+      const r = clusterSpans(m.slice(i, j + 1), prevCons.replace(/[_J]/g, ""), final, isOui, m.slice(j + 1), w);
       r.spans.forEach(([a, b]) => spans.push([i + a, i + b]));
       dierese ||= r.dierese;
       i = j + 1;
@@ -233,12 +246,12 @@ export function analyzeLine(tokens: Token[]): FrLine {
   const syllables: Syllable[] = [];
   let count = 0;
   tokens.forEach((t, wi) => {
-    const w = lower(t.text);
+    const w = lower(spoken(t.text, "fr"));
     const c = countWord(w);
     const fn = isFunctionWord(w, "fr");
     const next = tokens[wi + 1];
     const isLast = wi === tokens.length - 1;
-    const chunks = chunkBySpans(t.text, c.spans, "fr");
+    const chunks = t.text === "&" ? [t.text] : chunkBySpans(t.text, c.spans, "fr");
     const wordSyl: Syllable[] = [];
     for (let k = 0; k < c.base; k++) {
       wordSyl.push({ text: chunks[k] ?? "", stress: 0, mono: c.base === 1 && !c.mute, fn, word: wi, nucleus: "", dierese: c.dierese || undefined });
@@ -355,12 +368,18 @@ const RULES: Rule[] = [
 export function g2p(word: string): string[] {
   let s = lower(word).replace(/^.*'/, "").replace(/[^a-zàâäæçéèêëîïôöœùûüÿ]/g, "");
   if (!s) return [];
+  const written = s;
   if (!FINAL_SOUNDED.has(s)) {
     if (isVerbalEnt(s)) s = s.slice(0, -2); // chantent → chante
     if (/[^aeiouyéèê]es$/.test(s) && s.length > 3) s = s.slice(0, -1); // larmes → larme
     else if (s.length > 2) s = s.replace(/(?<=[^s])[sxz]$/, ""); // plural / silent s, x, z
-    s = s.replace(/(?<=[aeiouyéèêàâîôûnm])(?:ct|t|d|p|g)$/, "").replace(/(?<=n)c$/, "").replace(/(?<=[aeiouyéèêàâîôûnm])(?:t|d|p)$/, "");
+    // Silent final consonants, also after r: mort, bord, lourd, corps.
+    s = s.replace(/(?<=[aeiouyéèêàâîôûnmr])(?:ct|t|d|p|g)$/, "").replace(/(?<=n)c$/, "").replace(/(?<=[aeiouyéèêàâîôûnmr])(?:t|d|p)$/, "");
+    // -er of infinitives and of berger, premier, léger: the r is silent and the e is closed (aimer = aimé).
+    if (/er$/.test(s) && !ER_SOUNDED.has(s) && !ER_SOUNDED.has(written) && (s.match(/[aàâeéèêëiîïoôuùûüyœæ]+/g) ?? []).length > 1) s = s.slice(0, -2) + "é";
   }
+  // The two famous traps where e is said a: femme, and adverbs in -emment (évidemment).
+  s = s.replace(/^femm(?=e|$)/, "famm").replace(/emment$/, "amment");
   s = s.replace(/(?<=[aeouéè])ill/g, "y").replace(/(?<=[^aeiouyéèêàâîôû])ill(?=e|$)/g, (m, off: number, str: string) => (/^(ville|mille|tranquille|lille)/.test(str) ? "il" : "iy"));
   s = s.replace(/(?<=[aeouœ])il$/, "y");
   s = s.replace(/(?<=[aeiouyéèê])tion/, "sion").replace(/(?<=n)g(?=t|$)/, "");
@@ -383,7 +402,7 @@ export function g2p(word: string): string[] {
 }
 
 export function rhymeInfo(word: string): RhymeInfo {
-  const w = lower(word).replace(/^.*'/, "");
+  const w = lower(spoken(word, "fr")).replace(/^.*'/, "");
   let ph = g2p(w);
   const ending: Ending = hasMuteEnding(w) ? "f" : "m";
   while (ph.length && ph[ph.length - 1] === "ə") ph = ph.slice(0, -1);

@@ -56,7 +56,7 @@ export const ENGINE_KEYS = [
   "form:tanka", "form:villanelle", "form:limerick", "form:quatrain", "form:couplet",
   "form:terza-rima", "form:ballad-stanza", "form:free-verse", "form:rondeau", "form:triolet",
   "form:pantoum", "form:ghazal", "form:sestina", "form:cinquain", "form:blank-verse",
-  "form:rap-verse",
+  "form:rap-verse", "form:sonnet-spenserian", "form:rubai", "form:ottava-rima", "form:rhyme-royal",
   // devices
   "device:alliteration", "device:assonance", "device:consonance", "device:anaphora",
   "device:epistrophe", "device:refrain", "device:enjambment", "device:caesura", "device:rejet",

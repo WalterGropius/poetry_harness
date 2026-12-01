@@ -156,13 +156,44 @@ export function analyzeFlow(lines: Line[]): FlowAnalysis {
   };
 }
 
-/** Features the flow engine contributes to the Atlas. */
-export function flowFeatures(f: FlowAnalysis, lineCount: number, coupletShare: number): string[] {
+export interface VerseShape {
+  /** Czech and French families are matched on vowels alone, so their baseline density is far higher. */
+  vowelOnly: boolean;
+  lineCount: number;
+  /** Share of lines rhymed in couplets. */
+  coupletShare: number;
+  /** Lines in the longest stanza: a verse is a block, not a run of quatrains. */
+  longestStanza: number;
+  /** Share of rhyme pairs that only repeat the same word (a folk song's echo is not a rhyme chain). */
+  identicalShare: number;
+  /** Classical verse: counted syllables, or a steady stress metre in lines of one length. */
+  classical: boolean;
+}
+
+/**
+ * Features the flow engine contributes to the Atlas. "Rap verse" is claimed only on strong evidence —
+ * a block of long bars, dense multisyllabic rhyme chained across four lines or more, and no classical
+ * measure — because heroic couplets and alexandrines also rhyme in pairs and also echo inside the line.
+ */
+export function flowFeatures(f: FlowAnalysis, shape: VerseShape): string[] {
   const out: string[] = [];
   if (f.multis >= 2) out.push("rhyme:multisyllabic");
   if (f.mosaic >= 2) out.push("rhyme:mosaic");
   if (f.chains >= 1) out.push("rhyme:chain");
   if (f.internal >= 2) out.push("rhyme:internal");
-  if (lineCount >= 8 && f.syllablesPerBar >= 9 && (f.density >= 0.3 || f.multis >= 3) && coupletShare >= 0.3) out.push("form:rap-verse");
+  const n = Math.max(1, shape.lineCount);
+  if (
+    shape.lineCount >= 8 &&
+    shape.longestStanza >= 8 &&
+    f.syllablesPerBar >= 9 &&
+    f.density >= (shape.vowelOnly ? 0.7 : 0.4) &&
+    f.multis / n >= (shape.vowelOnly ? 1 : 0.6) &&
+    f.longest >= 3 &&
+    f.chains >= 1 &&
+    shape.coupletShare >= 0.3 &&
+    shape.identicalShare < 0.25 &&
+    !shape.classical
+  )
+    out.push("form:rap-verse");
   return out;
 }

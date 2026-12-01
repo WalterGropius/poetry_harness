@@ -1,19 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Lang } from "@/lib/atlas/types";
+import type { BabelResult } from "@/lib/lexicon/types";
 import { useT } from "@/lib/client/hooks";
 import { Key, Panel, Spinner } from "@/components/ui/controls";
 
-export interface BabelResult {
-  word: string;
-  lang: Lang;
-  display: string;
-  rough: string;
-  ending: "m" | "f";
-  rhymes: string[];
-  near: string[];
-  twins: Partial<Record<Lang, string[]>>;
-}
+export type { BabelResult };
 
 export function useBabel(word: string | null, lang: Lang) {
   const key = `${lang}:${word ?? ""}`;

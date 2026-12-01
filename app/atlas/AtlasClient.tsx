@@ -40,7 +40,7 @@ export default function AtlasClient() {
         <div className="pointer-events-auto flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-1">
             <span className="eyebrow">
-              <span className="text-[var(--accent)]">05</span> / {t("nav.atlas")} · {NODES.length}
+              <span className="text-[var(--accent)]">06</span> / {t("nav.atlas")} · {NODES.length}
             </span>
             <h1 className="verse text-[30px] leading-none md:text-[38px]">{{ en: "The semantic net", fr: "Le réseau sémantique", cs: "Sémantická síť" }[ui]}</h1>
           </div>

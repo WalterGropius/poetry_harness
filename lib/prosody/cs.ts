@@ -2,7 +2,7 @@
  * Czech prosody: fixed initial stress (with proclitic prepositions and enclitics),
  * syllabic r / l, vowel quantity independent of stress, rhyme with final devoicing.
  */
-import { CS_ENCLITICS, CS_PROCLITICS, chunkBySpans, isFunctionWord, lower, type Token } from "./text";
+import { CS_ENCLITICS, CS_PROCLITICS, chunkBySpans, isFunctionWord, lower, spoken, type Token } from "./text";
 import type { Ending, RhymeInfo, Syllable, Word } from "./types";
 
 const VOWEL = "aáeéěiíoóuúůyý";
@@ -69,7 +69,7 @@ export function analyzeLine(tokens: Token[]): CsLine {
   const syllables: Syllable[] = [];
   let carryStress = false; // previous token was a vowel-less or monosyllabic proclitic
   tokens.forEach((t, wi) => {
-    const w = lower(t.text);
+    const w = lower(spoken(t.text, "cs"));
     const ns = nuclei(w);
     const fn = isFunctionWord(w, "cs");
     const nextW = lower(tokens[wi + 1]?.text ?? "");
@@ -187,7 +187,7 @@ const CS_VOWEL_PH = new Set(["a", "á", "e", "é", "i", "í", "o", "ó", "u", "�
 const short = (p: string) => ({ á: "a", é: "e", í: "i", ó: "o", ú: "u" } as Record<string, string>)[p] ?? p;
 
 export function rhymeInfo(word: string): RhymeInfo {
-  const w = lower(word);
+  const w = lower(spoken(word, "cs"));
   const ph = phonemes(w);
   const ns = nuclei(w);
   // Index of the last vowel phoneme (syllabic r/l count as vowels for rhyme).

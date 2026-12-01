@@ -7,6 +7,8 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./globals.css";
 import { Rail, StationKeys, ThemeSync } from "@/components/shell/Rail";
+import { Toasts } from "@/components/shell/Toasts";
+import { Help } from "@/components/shell/Help";
 
 export const metadata: Metadata = {
   title: "VERSO — a poetry harness",
@@ -27,6 +29,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <StationKeys />
         <Rail />
         <main className="min-h-dvh pb-20 md:pb-0 md:pl-[76px]">{children}</main>
+        <Toasts />
+        <Help />
       </body>
     </html>
   );

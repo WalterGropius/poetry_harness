@@ -2,7 +2,13 @@ import type { Lang } from "./types";
 
 /** Letters of all three languages (plus apostrophes and inner hyphens handled by the tokenizer). */
 export const LETTER = "a-zA-ZàâäæçéèêëîïôöœùûüÿÀÂÄÆÇÉÈÊËÎÏÔÖŒÙÛÜŸáčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ";
-const WORD_RE = new RegExp(`[${LETTER}]+(?:['’][${LETTER}]+)*(?:['’](?=\\s|$))?|['’][${LETTER}]+`, "g");
+const WORD_RE = new RegExp(`[${LETTER}]+(?:['’][${LETTER}]+)*(?:['’](?=\\s|$))?|['’][${LETTER}]+|&`, "g");
+
+/** Blake's "&" is a word: it is said, so it is counted. */
+const AMPERSAND: Record<Lang, string> = { en: "and", fr: "et", cs: "a" };
+export function spoken(word: string, lang: Lang): string {
+  return word === "&" ? AMPERSAND[lang] : word;
+}
 
 export interface Token {
   text: string;
@@ -65,14 +71,15 @@ const CS_FN = new Set(
   v ve na do od ode z ze s se k ke ku o u po za pro při před přede pod pode nad nade bez přes skrz mezi kolem
   já mě mne mi mně mnou ty tě tebe ti tobě tebou on ona ono oni ony ho jej jeho mu jemu ji jí jim je jich nich ním ní
   my nás nám námi vy vás vám vámi se si sebe sobě sebou
-  můj moje má tvůj tvoje tvá jeho její náš naše váš vaše svůj svoje svá
-  ten ta to ti ty tu tom tím těch těm ten tento tato toto
+  můj moje má mé mou mého mému mém mým mých mými tvůj tvoje tvá tvé tvou tvého tvému tvém tvým tvých jeho její náš naše váš vaše
+  svůj svoje svá své svou svého svému svém svým svých svými
+  ten ta to ti ty tu té tou tom tím těch těm těmi toho tomu tento tato toto ten
   jsem jsi je jsme jste jsou byl byla bylo byli byly by bych bys bychom
   už ještě jen až tak též taky prý kde kam kdy co kdo jak proč tam tu zde sem teď pak`.split(/\s+/),
 );
 
 export function isFunctionWord(word: string, lang: Lang): boolean {
-  const w = lower(word);
+  const w = lower(spoken(word, lang));
   if (lang === "en") return EN_FN.has(w);
   if (lang === "fr") return FR_FN.has(w) || /^[ldjmtsnc]'$/.test(w);
   return CS_FN.has(w);

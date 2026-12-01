@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { patch, useVerso } from "@/lib/client/store";
 import { useStatus, useT } from "@/lib/client/hooks";
 import type { DictKey } from "@/lib/i18n";
 import type { Lang } from "@/lib/atlas/types";
+import { openHelp } from "./Help";
 
 const I = {
   bridge: (
@@ -33,6 +34,14 @@ const I = {
   transpose: (
     <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
       <path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" />
+    </g>
+  ),
+  dojo: (
+    <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round">
+      <path d="M8.2 21h7.6L13.6 4h-3.2z" />
+      <path d="M12 15.5l5.2-8.2" />
+      <circle cx="17.6" cy="6.6" r="1.5" fill="currentColor" stroke="none" />
+      <path d="M9.4 17h5.2" opacity=".55" />
     </g>
   ),
   atlas: (
@@ -65,9 +74,10 @@ const NAV: { href: string; key: DictKey; icon: keyof typeof I; kbd: string }[] =
   { href: "/lab", key: "nav.lab", icon: "lab", kbd: "2" },
   { href: "/loom", key: "nav.loom", icon: "loom", kbd: "3" },
   { href: "/transpose", key: "nav.transpose", icon: "transpose", kbd: "4" },
-  { href: "/atlas", key: "nav.atlas", icon: "atlas", kbd: "5" },
-  { href: "/library", key: "nav.library", icon: "library", kbd: "6" },
-  { href: "/babel", key: "nav.babel", icon: "babel", kbd: "7" },
+  { href: "/dojo", key: "nav.dojo", icon: "dojo", kbd: "5" },
+  { href: "/atlas", key: "nav.atlas", icon: "atlas", kbd: "6" },
+  { href: "/library", key: "nav.library", icon: "library", kbd: "7" },
+  { href: "/babel", key: "nav.babel", icon: "babel", kbd: "8" },
 ];
 
 export function ThemeSync() {
@@ -86,8 +96,23 @@ export function Rail() {
   const lang = useVerso((s) => s.ui.lang);
   const theme = useVerso((s) => s.ui.theme);
   const status = useStatus();
+  const [sheet, setSheet] = useState(false);
+  const langTrack = (vertical: boolean) => (
+    <div className={`track ${vertical ? "flex-col !gap-1 !p-[3px]" : ""}`} role="group" aria-label={t("lab.lang")}>
+      {(["en", "fr", "cs"] as Lang[]).map((l) => (
+        <button key={l} type="button" aria-pressed={l === lang} onClick={() => patch.ui({ lang: l })} className={vertical ? "!h-[24px] !w-[40px] !px-0" : ""}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+  const themeKey = (
+    <button type="button" className="key key-sm !w-[48px] !px-0" onClick={() => patch.ui({ theme: theme === "night" ? "paper" : "night" })} title={t(theme === "night" ? "theme.paper" : "theme.night")} aria-label={t(theme === "night" ? "theme.paper" : "theme.night")}>
+      {theme === "night" ? "☾" : "☀"}
+    </button>
+  );
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-1 border-t border-[var(--line)] bg-[var(--bg)]/95 px-2 py-1.5 backdrop-blur md:inset-y-0 md:left-0 md:right-auto md:w-[76px] md:flex-col md:justify-start md:border-r md:border-t-0 md:px-0 md:py-4">
+    <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-1 border-t border-[var(--line)] bg-[var(--bg)]/95 px-1.5 py-1.5 backdrop-blur md:inset-y-0 md:left-0 md:right-auto md:w-[76px] md:flex-col md:justify-start md:overflow-y-auto md:border-r md:border-t-0 md:px-0 md:py-4" aria-label="VERSO">
       <Link href="/" className="hidden flex-col items-center gap-1 pb-4 md:flex" aria-label="VERSO">
         <svg width="34" height="34" viewBox="0 0 34 34">
           <rect x="1" y="1" width="32" height="32" rx="9" fill="url(#vg)" stroke="var(--key-edge)" />
@@ -102,13 +127,13 @@ export function Rail() {
         </svg>
         <span className="mono text-[9px] tracking-[0.3em] text-[var(--ink-3)]">VERSO</span>
       </Link>
-      <div className="flex flex-1 items-center justify-around gap-1 md:flex-none md:flex-col md:gap-2">
+      <div className="flex min-w-0 flex-1 items-center justify-around gap-0.5 md:flex-none md:flex-col md:gap-2">
         {NAV.map((n) => {
           const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
           return (
-            <Link key={n.href} href={n.href} className="group flex flex-col items-center gap-1" title={`${t(n.key)} (${n.kbd})`}>
-              <span className={`key key-square !h-[40px] !w-[40px] md:!h-[44px] md:!w-[44px] ${active ? "key-accent" : ""}`} data-pressed={active ? "true" : undefined}>
-                <svg width="20" height="20" viewBox="0 0 24 24">
+            <Link key={n.href} href={n.href} className="group flex flex-col items-center gap-1" title={`${t(n.key)} (${n.kbd})`} aria-label={t(n.key)} aria-current={active ? "page" : undefined}>
+              <span className={`key key-square !h-[36px] !w-[36px] md:!h-[44px] md:!w-[44px] ${active ? "key-accent" : ""}`} data-pressed={active ? "true" : undefined}>
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden>
                   {I[n.icon]}
                 </svg>
               </span>
@@ -116,17 +141,23 @@ export function Rail() {
             </Link>
           );
         })}
+        {/* Small screens: language and hull live behind one more key. */}
+        <button type="button" className="key key-square !h-[36px] !w-[36px] md:!hidden" aria-expanded={sheet} aria-label={`${t("lab.lang")} · ${t(theme === "night" ? "theme.night" : "theme.paper")}`} onClick={() => setSheet((v) => !v)}>
+          <span className="mono text-[10px]">{lang}</span>
+        </button>
       </div>
-      <div className="hidden flex-col items-center gap-3 md:mt-auto md:flex">
-        <div className="track flex-col !gap-1 !p-[3px]">
-          {(["en", "fr", "cs"] as Lang[]).map((l) => (
-            <button key={l} type="button" aria-pressed={l === lang} onClick={() => patch.ui({ lang: l })} className="!h-[24px] !w-[40px] !px-0">
-              {l}
-            </button>
-          ))}
+      {sheet && (
+        <div className="plate rise absolute bottom-[58px] right-2 flex items-center gap-3 p-3 md:hidden">
+          {langTrack(false)}
+          {themeKey}
+          <span className="led" data-on={status ? "true" : "false"} data-tone={status?.gateway ? "ok" : "accent"} title={status ? t(status.gateway ? "status.online" : "status.offline.tip") : ""} />
         </div>
-        <button type="button" className="key key-sm !w-[48px] !px-0" onClick={() => patch.ui({ theme: theme === "night" ? "paper" : "night" })} title={t(theme === "night" ? "theme.paper" : "theme.night")}>
-          {theme === "night" ? "☾" : "☀"}
+      )}
+      <div className="hidden flex-col items-center gap-3 pt-4 md:mt-auto md:flex">
+        {langTrack(true)}
+        {themeKey}
+        <button type="button" className="key key-sm key-ghost !w-[48px] !px-0" onClick={openHelp} title={t("help.title")} aria-label={t("help.title")}>
+          ?
         </button>
         <div className="flex flex-col items-center gap-1" title={status ? t(status.gateway ? "status.online" : "status.offline.tip") : ""}>
           <span className="led" data-on={status ? "true" : "false"} data-tone={status?.gateway ? "ok" : "accent"} />
@@ -137,17 +168,19 @@ export function Rail() {
   );
 }
 
-/** Number keys 1–7 jump between stations (when not typing). */
+/** Number keys jump between stations (when not typing) — a client navigation, so nothing reloads. */
 export function StationKeys() {
+  const router = useRouter();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const n = NAV.find((x) => x.kbd === e.key);
-      if (n) window.location.assign(n.href);
+      if (n) router.push(n.href);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [router]);
   return null;
 }

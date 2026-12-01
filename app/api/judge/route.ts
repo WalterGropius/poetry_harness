@@ -1,5 +1,7 @@
 import { experimental_decide } from "ai";
+import { z } from "zod";
 import { hasGateway, MODELS } from "@/lib/ai/config";
+import { body as readBody } from "@/lib/server/http";
 
 export const maxDuration = 30;
 
@@ -7,9 +9,13 @@ export const maxDuration = 30;
  * The second reader: a decision model scores candidates on the two dimensions the
  * deterministic engine cannot measure — image and freshness. It advises; the author decides.
  */
+const Body = z.object({ candidates: z.array(z.string().max(6000)).max(6).default([]), context: z.string().max(20000).optional(), lang: z.string().max(8).optional() });
+
 export async function POST(req: Request) {
-  const body = (await req.json()) as { candidates: string[]; context?: string; lang?: string };
-  const cands = (body.candidates ?? []).slice(0, 6);
+  const parsed = await readBody(req, Body);
+  if (!parsed.ok) return parsed.res;
+  const body = parsed.data;
+  const cands = body.candidates;
   if (!hasGateway() || !cands.length) return Response.json({ offline: true, scores: [] });
   try {
     const questions: Record<string, Parameters<typeof experimental_decide>[0]["questions"][string]> = {};

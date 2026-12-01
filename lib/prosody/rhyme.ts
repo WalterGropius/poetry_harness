@@ -20,7 +20,8 @@ export function compareRhyme(a: RhymeInfo, b: RhymeInfo, lang: Lang): { quality:
       return { quality: r >= 3 ? "rich" : "perfect", richness: r };
     }
     // Written rhyme (encens / sens): the eye agrees even where our phonetics hesitate.
-    if (a.display.length >= 3 && a.display === b.display) return { quality: "perfect", richness: 2 };
+    // Three letters at least — "-er" alone would marry aimer to mer, the old rime normande.
+    if (a.display.length >= 4 && a.display === b.display) return { quality: "perfect", richness: 2 };
     // Assonance: same final vowel, different coda (vers libre, chanson)
     if (a.vowel && a.vowel === b.vowel) return { quality: "slant", richness: 1 };
     return { quality: "none", richness: 0 };

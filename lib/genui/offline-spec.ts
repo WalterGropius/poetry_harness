@@ -3,11 +3,34 @@
  * so the generative surface still works without a gateway.
  */
 import type { AtlasNode, Lang } from "@/lib/atlas/types";
+import { explain, readLine, type NoteKey } from "@/lib/prosody/inspect";
 import type { Analysis } from "@/lib/prosody/types";
 
 type Patch = { op: "add"; path: string; value: unknown };
 
+/** The notes worth a teacher's finger, most telling first. */
+const TELLING: NoteKey[] = ["initial-inversion", "inversion", "spondee", "anacrusis", "headless", "fr-no-cesure", "fr-dierese", "cs-dactyl-incipit", "feminine", "catalectic", "cs-proclitic", "extra", "fr-elision", "fr-emuet", "cs-liquid"];
+
+/** Up to three lines where the poem does something to its own metre, each with the engine's remark. */
+function closeReadings(a: Analysis, ui: Lang): { line: number; text: string }[] {
+  const real = a.lines.filter((l) => l.words.length);
+  const found: { line: number; rank: number; text: string; key: NoteKey }[] = [];
+  real.forEach((l, k) => {
+    const notes = readLine(a, l.index)?.notes ?? [];
+    const best = notes.map((n) => ({ n, rank: TELLING.indexOf(n.key) })).filter((x) => x.rank >= 0).sort((x, y) => x.rank - y.rank)[0];
+    if (best) found.push({ line: k + 1, rank: best.rank, text: explain(best.n, ui), key: best.n.key });
+  });
+  // One line per kind of remark, so the reading does not say the same thing three times.
+  const seen = new Set<NoteKey>();
+  return found
+    .sort((x, y) => x.rank - y.rank || x.line - y.line)
+    .filter((f) => (seen.has(f.key) ? false : (seen.add(f.key), true)))
+    .slice(0, 3)
+    .sort((x, y) => x.line - y.line);
+}
+
 const T = {
+  close: { en: "Under the glass", fr: "Sous la loupe", cs: "Pod lupou" },
   measure: { en: "Measure", fr: "Mesure", cs: "Míra" },
   sound: { en: "Sound", fr: "Son", cs: "Zvuk" },
   lineage: { en: "Lineage", fr: "Lignée", cs: "Rodokmen" },
@@ -66,7 +89,8 @@ export function offlineLensPatches(a: Analysis, ui: Lang, atlas: AtlasNode[], li
   const formNode = atlas.find((n) => n.engine === a.form.key);
   const headline = formNode ? formNode.label[ui] : { en: "A reading", fr: "Une lecture", cs: "Čtení" }[ui];
   add("/root", "spread");
-  add("/elements/spread", { type: "Spread", props: { title: title ? `${title} — ${headline}` : headline, kicker: `${a.lang.toUpperCase()} · ${real.length}L · ${a.scheme}`, columns: "2" }, children: ["s1", "s2", "s3", "s4"] });
+  const close = closeReadings(a, ui);
+  add("/elements/spread", { type: "Spread", props: { title: title ? `${title} — ${headline}` : headline, kicker: `${a.lang.toUpperCase()} · ${real.length}L · ${a.scheme}`, columns: "2" }, children: ["s1", "s2", ...(close.length ? ["sc"] : []), "s3", "s4"] });
   add("/elements/s1", { type: "Section", props: { index: "01", title: T.measure[ui] }, children: ["meter", "m1", "lines1"] });
   add("/elements/meter", { type: "Meter", props: { caption: null }, children: [] });
   add("/elements/m1", { type: "Margin", props: { text: meterSentence(a, ui), tone: "observe" }, children: [] });
@@ -75,9 +99,16 @@ export function offlineLensPatches(a: Analysis, ui: Lang, atlas: AtlasNode[], li
   add("/elements/flow", { type: "FlowMap", props: { caption: null }, children: [] });
   add("/elements/m2", { type: "Margin", props: { text: soundSentence(a, ui), tone: "praise" }, children: [] });
   add("/elements/lines2", { type: "Lines", props: { from: 1, to: Math.min(8, real.length), mode: "flow", caption: null }, children: [] });
+  if (close.length) {
+    add("/elements/sc", { type: "Section", props: { index: "03", title: T.close[ui] }, children: close.flatMap((_, i) => [`cl${i}`, `cm${i}`]) });
+    close.forEach((c, i) => {
+      add(`/elements/cl${i}`, { type: "Lines", props: { from: c.line, to: c.line, mode: "scansion", caption: null }, children: [] });
+      add(`/elements/cm${i}`, { type: "Margin", props: { text: c.text, tone: "observe" }, children: [] });
+    });
+  }
   const devices = a.devices.filter((d) => atlas.some((n) => n.engine === d.key)).slice(0, 3);
   const devIds = devices.map((_, i) => `dev${i}`);
-  add("/elements/s3", { type: "Section", props: { index: "03", title: T.lineage[ui] }, children: ["pent", ...devIds, "lineage"] });
+  add("/elements/s3", { type: "Section", props: { index: close.length ? "04" : "03", title: T.lineage[ui] }, children: ["pent", ...devIds, "lineage"] });
   add("/elements/pent", { type: "Pentagon", props: { caption: null }, children: [] });
   devices.forEach((d, i) => {
     const node = atlas.find((n) => n.engine === d.key)!;
@@ -85,7 +116,7 @@ export function offlineLensPatches(a: Analysis, ui: Lang, atlas: AtlasNode[], li
   });
   const chain = formNode ? [...formNode.links.filter((id) => atlas.find((n) => n.id === id)?.kind === "poet").slice(0, 2), formNode.id, ...lit.filter((id) => id !== formNode.id).slice(0, 2)] : lit.slice(0, 4);
   add("/elements/lineage", { type: "Lineage", props: { nodes: chain.slice(0, 5), caption: null }, children: [] });
-  add("/elements/s4", { type: "Section", props: { index: "04", title: T.next[ui] }, children: ["ex", "fork"] });
+  add("/elements/s4", { type: "Section", props: { index: close.length ? "05" : "04", title: T.next[ui] }, children: ["ex", "fork"] });
   const ex = formNode?.exercise?.[ui];
   add("/elements/ex", { type: "Exercise", props: { title: formNode ? formNode.label[ui] : "Exercise", prompt: ex ?? { en: "Rewrite the first line keeping only its stresses.", fr: "Réécrivez le premier vers en ne gardant que ses accents.", cs: "Přepište první verš, ponechte jen jeho přízvuky." }[ui], form: a.form.key !== "form:unknown" ? a.form.key : null }, children: [] });
   const other = (["en", "fr", "cs"] as Lang[]).filter((l) => l !== a.lang);

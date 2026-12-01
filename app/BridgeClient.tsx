@@ -8,6 +8,7 @@ import { REGISTERS } from "@/lib/ai/registers";
 import { POEMS } from "@/lib/corpus/poems";
 import { useAnalysis, useStatus, useT, useUiLang } from "@/lib/client/hooks";
 import { formLabel, useMoves } from "@/lib/client/moves";
+import { useVerso } from "@/lib/client/store";
 import { SKELETON_FORMS } from "@/lib/prosody/skeleton";
 import { AtlasGraph } from "@/components/atlas/AtlasGraph";
 import { Key, Screen } from "@/components/ui/controls";
@@ -44,6 +45,8 @@ export default function BridgeClient() {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<Mode | null>(null);
   const specimen = useSyncExternalStore(noop, () => clientPick, () => 0);
+  const dojo = useVerso((x) => x.dojo);
+  const shelf = useVerso((x) => x.notebook.length);
 
   const multi = text.trim().split("\n").filter((l) => l.trim()).length >= 2;
   const inferred: Mode = mode ?? (multi ? "analyse" : "compose");
@@ -138,23 +141,47 @@ export default function BridgeClient() {
           ))}
         </div>
 
-        {sp && (
-          <Link href={`/lab?p=${sp.id}`} className="group grid gap-4 md:grid-cols-[1fr_auto]">
-            <Screen className="flex flex-col gap-2 p-4 transition-colors group-hover:border-[var(--line-3)]">
-              <span className="eyebrow">
-                {t("bridge.specimen")} · {sp.lang.toUpperCase()} · {sp.year}
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          {sp && (
+            <Link href={`/lab?p=${sp.id}`} className="group">
+              <Screen className="flex h-full flex-col gap-2 p-4 transition-colors group-hover:border-[var(--line-3)]">
+                <span className="eyebrow flex items-center justify-between">
+                  <span>
+                    {t("bridge.specimen")} · {sp.lang.toUpperCase()} · {sp.year}
+                  </span>
+                  <span className="text-[var(--accent)]">▶ {t("bridge.hear")}</span>
+                </span>
+                <pre className="verse whitespace-pre-wrap text-[17px] italic leading-snug">{sp.text.split("\n").slice(0, 4).join("\n")}</pre>
+                <span className="text-[12.5px] text-[var(--ink-3)]">
+                  {sp.author} — {sp.title}
+                </span>
+                <p className="mt-auto hidden border-t border-[var(--line)] pt-2 text-[12.5px] italic leading-relaxed text-[var(--ink-3)] md:block">{sp.note[ui]}</p>
+              </Screen>
+            </Link>
+          )}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-1">
+            <Link href="/dojo" className="plate group flex flex-col gap-1 p-4 transition-transform hover:-translate-y-0.5">
+              <span className="eyebrow flex items-center justify-between">
+                <span className="!text-[var(--accent)]">{t("nav.dojo")}</span>
+                {dojo.streak > 0 && (
+                  <span className="mono text-[var(--ink-2)]">
+                    {dojo.streak} {t("dojo.streak")}
+                  </span>
+                )}
               </span>
-              <pre className="verse whitespace-pre-wrap text-[17px] italic leading-snug">{sp.text.split("\n").slice(0, 4).join("\n")}</pre>
-              <span className="text-[12.5px] text-[var(--ink-3)]">
-                {sp.author} — {sp.title}
+              <span className="verse text-[19px] leading-tight">{t("dojo.daily")}</span>
+              <span className="text-[12.5px] text-[var(--ink-3)]">{t("bridge.dojo.sub")}</span>
+            </Link>
+            <Link href="/library" className="plate group flex flex-col gap-1 p-4 transition-transform hover:-translate-y-0.5">
+              <span className="eyebrow flex items-center justify-between">
+                <span className="!text-[var(--ion)]">{t("nav.library")}</span>
+                <span className="mono text-[var(--ink-2)]">{POEMS.length}{shelf ? ` + ${shelf}` : ""}</span>
               </span>
-            </Screen>
-            <div className="hidden max-w-[300px] flex-col justify-end gap-2 md:flex">
-              <p className="text-[13px] italic leading-relaxed text-[var(--ink-2)]">{sp.note[ui]}</p>
-              <span className="mono text-[10px] text-[var(--accent)]">{t("lib.open")} →</span>
-            </div>
-          </Link>
-        )}
+              <span className="verse text-[19px] leading-tight">{shelf ? t("lib.yours") : t("lib.title")}</span>
+              <span className="text-[12.5px] text-[var(--ink-3)]">{shelf ? t("bridge.shelf.sub") : t("bridge.hear.sub")}</span>
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

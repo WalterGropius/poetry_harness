@@ -3,8 +3,10 @@ import { gatewayOptions, hasGateway, MODELS } from "@/lib/ai/config";
 import { centoPoem, rng } from "@/lib/ai/offline";
 import { LANG_NAME, POET } from "@/lib/ai/prompts";
 import { extractSkeleton } from "@/lib/prosody/skeleton";
-import type { Lang } from "@/lib/prosody/types";
+import { z } from "zod";
 import { analyzeText } from "@/lib/server/engine";
+import { body } from "@/lib/server/http";
+import { LangOrAuto, PoemText } from "@/lib/server/schemas";
 
 export const maxDuration = 90;
 
@@ -15,8 +17,13 @@ const AI_OPS: Record<string, string> = {
   answer: "Write the poem that answers this one — the addressee speaks back. Same form.",
 };
 
+const Body = z.object({ text: PoemText.min(1), lang: LangOrAuto.optional(), op: z.string().max(20), seed: z.number().int().optional() });
+
 export async function POST(req: Request) {
-  const { text, lang, op, seed } = (await req.json()) as { text: string; lang?: Lang | "auto"; op: string; seed?: number };
+  const b = await body(req, Body);
+  if (!b.ok) return b.res;
+  const { text, lang, op, seed } = b.data;
+  if (!text.trim()) return Response.json({ error: "empty" }, { status: 400 });
   const a = analyzeText(text, lang ?? "auto");
   const stanzas = text.replace(/\r/g, "").trim().split(/\n\s*\n/).map((s) => s.split("\n"));
   const r = rng(seed ?? 5);
