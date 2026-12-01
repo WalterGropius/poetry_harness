@@ -155,7 +155,12 @@ export async function babel(word: string, lang: Lang): Promise<BabelResult> {
   const w = word.toLowerCase().trim();
   const r = rhymeFor(lang, w, cmuLexicon);
   const own = await index(lang);
-  const perfect = ranked(own.byTail.get(tailKey(lang, r)) ?? [], w);
+  // Czech: a monosyllable rhymes on one syllable, so "noc" also answers "pomoc" and "půlnoc" (and the reverse).
+  const oneSyllable =
+    lang === "cs"
+      ? [...(own.byLast.get(`m:${r.last.join("|")}`) ?? []), ...(own.byLast.get(`f:${r.last.join("|")}`) ?? [])].filter((e) => (e.r.ending === "m" || r.ending === "m") && compareRhyme(e.r, r, lang).quality === "perfect")
+      : [];
+  const perfect = ranked([...(own.byTail.get(tailKey(lang, r)) ?? []), ...oneSyllable], w);
   const isPerfect = new Set(perfect.map((e) => e.word));
   // Near rhymes: neighbours by last syllable or by closing consonants, kept only if the engine hears a slant.
   const neighbours = [...(own.byLast.get(`${r.ending}:${r.last.join("|")}`) ?? []), ...(r.coda.length ? (own.byCoda.get(`${r.ending}:${r.coda.join("|")}`) ?? []) : [])];
