@@ -1,4 +1,7 @@
 import { streamText } from "ai";
+import { z } from "zod";
+import { body as readBody } from "@/lib/server/http";
+import { LangOrAuto, LangSchema } from "@/lib/server/schemas";
 import { gatewayOptions, hasGateway, MODELS } from "@/lib/ai/config";
 import { analysisDigest, POET } from "@/lib/ai/prompts";
 import { NODES } from "@/lib/atlas/nodes";
@@ -35,10 +38,21 @@ GLYPHS:
 
 Trust the ENGINE FACTS for counts, stresses and rhymes; never contradict them, but you may interpret them (e.g. why a line breaks the metre).`;
 
+// The stream hook may send more than this (its own bookkeeping); only these fields are read.
+const Body = z.looseObject({
+  prompt: z.string().max(800).optional(),
+  context: z
+    .looseObject({ text: z.string().max(20000).optional(), lang: LangOrAuto.optional(), ui: LangSchema.optional(), title: z.string().max(300).optional(), author: z.string().max(300).optional() })
+    .optional(),
+});
+
 export async function POST(req: Request) {
-  const body = (await req.json()) as { prompt?: string; context?: { text?: string; lang?: Lang | "auto"; ui?: Lang; title?: string; author?: string } };
+  const parsed = await readBody(req, Body);
+  if (!parsed.ok) return parsed.res;
+  const body = parsed.data;
   const ctx = body.context ?? {};
   const text = (ctx.text ?? "").slice(0, 12000);
+  if (!text.trim()) return Response.json({ error: "empty" }, { status: 400 });
   const ui: Lang = ctx.ui ?? "en";
   const { analysis, lit } = fullAnalysis(text, ctx.lang ?? "auto", { title: ctx.title, author: ctx.author });
   const enc = new TextEncoder();

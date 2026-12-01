@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/atlas/types";
+import { variationDigest } from "@/lib/prosody/inspect";
 import type { Analysis, Skeleton } from "@/lib/prosody/types";
 import { REGISTERS } from "./registers";
 export { REGISTERS };
@@ -34,7 +35,8 @@ export function describeSkeletonForPrompt(s: Skeleton, target: Lang, fidelity: "
       const end = target === "fr" ? (l.ending === "f" ? ", feminine ending (mute e)" : ", masculine ending") : "";
       const caes = l.caesura && target === "fr" ? `, césure after ${l.caesura}` : "";
       const refrain = l.refrain ? `, refrain ${l.refrain} (repeat the same line every time ${l.refrain} appears)` : "";
-      rows.push(`  ${i + 1}. ${syl}${stress}; ${rhyme}${end}${caes}${refrain}`);
+      const slot = l.end ? `, end word ${l.end} (the line must END on the same word every time ${l.end} appears)` : "";
+      rows.push(`  ${i + 1}. ${syl}${stress}; ${rhyme}${end}${caes}${refrain}${slot}`);
     }
   });
   return rows.join("\n");
@@ -56,6 +58,10 @@ export function analysisDigest(a: Analysis): string {
     `Devices: ${devices || "none detected"}.`,
     `Flow: ${Math.round(a.flow.density * 100)}% of syllables in rhyme families; ${a.flow.multis} multisyllabic families${fam ? `: ${fam}` : ""}.`,
     `5D: sound ${a.signature.sound.toFixed(2)}, measure ${a.signature.measure.toFixed(2)}, shape ${a.signature.shape.toFixed(2)}, image ${a.signature.image.toFixed(2)}, voice ${a.signature.voice.toFixed(2)}.`,
+    ...(() => {
+      const v = variationDigest(a);
+      return v.length ? [`Scansion events the engine found (cite these, do not invent others): ${v.join(" | ")}`] : [];
+    })(),
     "Lines (number · syllables · rhyme letter · stress pattern):",
     ...real.map((l, k) => `${k + 1} · ${l.count} · ${l.letter || "-"} · ${l.pattern} · ${l.text.trim()}`),
   ].join("\n");

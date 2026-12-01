@@ -459,8 +459,53 @@ select.field {
 .mark {
   font-family: var(--font-mono);
   font-size: 9px;
-  color: var(--ink-3);
+  color: var(--ink-4);
   margin-top: 1px;
+}
+.mark-beat {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* ── Playhead: the syllable being sounded, and its line ───────────────────── */
+.now {
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--ion) 30%, transparent) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--ion) 70%, transparent),
+    0 0 16px var(--ion-soft);
+  color: var(--ink);
+  transition: none;
+}
+.line-now {
+  background: linear-gradient(90deg, var(--ion-soft), transparent 70%);
+}
+.poem-row {
+  transition: background 160ms;
+}
+.row-sel {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.row-echo {
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+}
+.word-pick {
+  box-shadow: inset 0 -2px 0 var(--ion);
+  border-radius: 3px;
+}
+/* A hairline before the syllable that opens a foot. */
+.syl-bar {
+  margin-left: 5px;
+}
+.syl-bar::before {
+  content: "";
+  position: absolute;
+  left: -3.5px;
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--line-3);
 }
 
 /* Rhyme-family underline (flow view). --fam is set inline. */
@@ -469,6 +514,64 @@ select.field {
   background: color-mix(in oklab, var(--fam) 20%, transparent);
   box-shadow: inset 0 -2px 0 var(--fam);
   padding: 0 1px;
+}
+
+/* ── Dojo: one key per syllable ───────────────────────────────────────────── */
+.tap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 2.6rem;
+  padding: 10px 9px 7px;
+  border-radius: 10px;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--key-top), var(--key-bot));
+  border: 1px solid var(--key-edge);
+  box-shadow:
+    inset 0 1px 0 var(--key-hi),
+    0 3px 0 -0.5px var(--key-edge),
+    0 4px 9px -3px var(--key-shadow);
+  transition:
+    transform 70ms ease,
+    box-shadow 70ms ease;
+  cursor: pointer;
+}
+.tap .mono {
+  color: var(--ink-3);
+}
+.tap:focus-visible {
+  outline: 2px solid var(--ion);
+  outline-offset: 3px;
+}
+.tap-on {
+  transform: translateY(2.5px);
+  background: linear-gradient(180deg, #ff8752, #f15a1b);
+  border-color: #9c3409;
+  color: #1b0b03;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 2px 4px rgba(0, 0, 0, 0.2),
+    0 0.5px 0 #9c3409;
+}
+.tap-on .verse,
+.tap-on .mono {
+  color: #1b0b03;
+}
+.tap:disabled {
+  cursor: default;
+}
+.tap-ok {
+  outline: 2px solid var(--ok);
+  outline-offset: 2px;
+}
+.tap-bad {
+  outline: 2px solid var(--bad);
+  outline-offset: 2px;
+}
+.tap-free {
+  outline: 1px dashed var(--ink-3);
+  outline-offset: 2px;
 }
 
 /* ── Motion ───────────────────────────────────────────────────────────────── */

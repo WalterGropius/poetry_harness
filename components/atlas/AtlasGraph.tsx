@@ -144,7 +144,9 @@ export function AtlasGraph({ lang, lit = [], selected = null, onSelect, kinds = 
   const focusSet = focus ? new Set([focus, ...(neighbours.get(focus) ?? [])]) : null;
 
   const visible = (id: string) => !kinds || kinds.has(byId.get(id)!.kind);
-  const project = (p: { x: number; y: number }) => ({ x: rd(size.w / 2 + (p.x * fit + view.x) * view.k), y: rd(size.h / 2 + (p.y * fit + view.y) * view.k) });
+  // On a phone the console covers the top third: sit the net lower and let labels wait for a touch.
+  const narrow = !ambient && size.w < 640;
+  const project = (p: { x: number; y: number }) => ({ x: rd(size.w / 2 + (p.x * fit + view.x) * view.k), y: rd(size.h / 2 + (narrow ? size.h * 0.12 : 0) + (p.y * fit + view.y) * view.k) });
 
   return (
     <svg
@@ -210,7 +212,7 @@ export function AtlasGraph({ lang, lit = [], selected = null, onSelect, kinds = 
           const deg = neighbours.get(n.id)?.size ?? 0;
           const r = rd(3.2 + Math.min(4.5, deg * 0.42));
           const color = KIND_COLOR[n.kind];
-          const showLabel = !ambient && (isSel || hover === n.id || isLit || (matches?.has(n.id) ?? false) || deg >= 9 || view.k > 1.6 || (focusSet?.has(n.id) ?? false));
+          const showLabel = !ambient && (isSel || hover === n.id || isLit || (matches?.has(n.id) ?? false) || (!narrow && deg >= 9) || view.k > 1.6 || (focusSet?.has(n.id) ?? false));
           return (
             <g
               key={n.id}

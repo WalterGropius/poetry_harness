@@ -1,32 +1,25 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NODES } from "@/lib/atlas/nodes";
 import type { Lang } from "@/lib/atlas/types";
 import { poemById } from "@/lib/corpus/poems";
 import { useAnalysis, useT, useUiLang } from "@/lib/client/hooks";
-import { download, formLabel, useMoves } from "@/lib/client/moves";
-import { patch, useVerso } from "@/lib/client/store";
+import { download, formLabel, meterLabel, useMoves } from "@/lib/client/moves";
+import { copyText, decodeShare, shareUrl } from "@/lib/client/share";
+import { patch, savePoem, useVerso } from "@/lib/client/store";
+import { toast } from "@/lib/client/toast";
 import { describeSkeleton } from "@/lib/prosody/skeleton";
 import { Key, Panel, Readout, Screen, Spinner, Track } from "@/components/ui/controls";
 import { FlowStats, MeterGauge, Pentagon } from "@/components/poem/instruments";
 import { PoemView, type ViewMode } from "@/components/poem/PoemView";
+import { Player } from "@/components/poem/Player";
+import { Inspector } from "@/components/poem/Inspector";
+import { Devices, type DeviceFocus } from "@/components/poem/Devices";
+import { CardDialog } from "@/components/poem/CardDialog";
 import { Lens } from "@/components/genui/Lens";
 import { BabelCard } from "@/components/poem/BabelCard";
 import { Glyph, KIND_COLOR } from "@/components/atlas/AtlasGraph";
-
-const FOOT_LABEL: Record<string, Record<Lang, string>> = {
-  iamb: { en: "iamb", fr: "iambe", cs: "jamb" },
-  trochee: { en: "trochee", fr: "trochée", cs: "trochej" },
-  anapest: { en: "anapest", fr: "anapeste", cs: "anapest" },
-  dactyl: { en: "dactyl", fr: "dactyle", cs: "daktyl" },
-  amphibrach: { en: "amphibrach", fr: "amphibraque", cs: "amfibrach" },
-};
-const KIND_LABEL: Record<string, Record<Lang, string>> = {
-  syllabic: { en: "syllabic", fr: "syllabique", cs: "sylabický" },
-  accentual: { en: "accentual", fr: "accentuel", cs: "přízvučný" },
-  free: { en: "free verse", fr: "vers libre", cs: "volný verš" },
-};
 
 const REMIXES = ["reverse", "mirror", "erasure", "cento", "compress", "explode", "invert", "answer"] as const;
 const REMIX_LABEL: Record<string, Record<Lang, string>> = {
@@ -53,6 +46,11 @@ export default function LabClient() {
   const [history, setHistory] = useState<string[]>([]);
   const [remixNote, setRemixNote] = useState<string | null>(null);
   const [remixBusy, setRemixBusy] = useState<string | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [hover, setHover] = useState<DeviceFocus | null>(null);
+  const [held, setHeld] = useState<DeviceFocus | null>(null);
+  const [card, setCard] = useState(false);
+  const poemRef = useRef<HTMLDivElement>(null);
 
   // ?p=poem-id loads a library poem
   useEffect(() => {
@@ -62,9 +60,26 @@ export default function LabClient() {
     if (p) patch.lab({ text: p.text, lang: p.lang, title: p.title, author: p.author });
   }, [params]);
 
+  // #v1.… is a shared poem: it lives in the link itself.
+  useEffect(() => {
+    if (!window.location.hash.startsWith("#v1.")) return;
+    let live = true;
+    void decodeShare(window.location.hash).then((p) => {
+      if (!live || !p) return;
+      patch.lab({ text: p.text, lang: p.lang, title: p.title, author: p.author });
+      window.history.replaceState(null, "", window.location.pathname);
+      toast(t("lab.opened"), "info");
+    });
+    return () => {
+      live = false;
+    };
+  }, [t]);
+
   const { data, busy } = useAnalysis(lab.text, lab.lang, { title: lab.title, author: lab.author });
   const a = data?.analysis;
   const litNodes = useMemo(() => (data?.lit ?? []).map((id) => NODES.find((n) => n.id === id)).filter(Boolean), [data]);
+  const sel = a && selected !== null && a.lines[selected]?.words.length ? selected : null;
+  const focus = hover ?? (held && a?.devices.some((d) => d.key === held.key) ? held : null);
 
   const remix = useCallback(
     async (op: string) => {
@@ -78,19 +93,31 @@ export default function LabClient() {
           setHistory((h) => [...h, lab.text].slice(-20));
           patch.lab({ text: j.text, title: lab.title ? `${lab.title} (${REMIX_LABEL[op]?.[ui] ?? op})` : undefined });
           setRemixNote(j.note ?? null);
+          setSelected(null);
         } else setRemixNote(j.error ?? "—");
+      } catch {
+        setRemixNote(t("common.error"));
       } finally {
         setRemixBusy(null);
       }
     },
-    [lab, a, ui],
+    [lab, a, ui, t],
   );
 
-  const meterText = a
-    ? a.meter.kind === "accentual-syllabic" && a.meter.foot
-      ? `${FOOT_LABEL[a.meter.foot][ui]} ×${a.meter.feet}${a.meter.alt ? ` ${t("lab.ambiguous")} ${FOOT_LABEL[a.meter.alt][ui]}` : ""}`
-      : `${KIND_LABEL[a.meter.kind]?.[ui] ?? a.meter.kind}${a.meter.kind === "syllabic" ? ` · ${a.meter.syllables}σ` : ""}`
-    : "—";
+  const meterText = a ? meterLabel(a, ui, t("lab.ambiguous")) : "—";
+  const fallbackTitle = lab.title ?? lab.text.trim().split("\n")[0]?.slice(0, 60) ?? "";
+
+  const save = () => {
+    if (!a) return;
+    savePoem({ title: fallbackTitle, author: lab.author, text: lab.text, lang: a.lang, origin: "lab", form: a.form.key, scheme: a.scheme, lines: a.stats.lines, signature: a.signature });
+    toast(t("lab.saved"));
+  };
+  const share = async () => {
+    if (!a) return;
+    const url = await shareUrl({ text: lab.text, lang: a.lang, title: lab.title, author: lab.author });
+    if (url.length > 7000) return toast(t("lab.shareLong"), "warn");
+    toast((await copyText(url)) ? t("lab.shared") : t("common.error"), "ok");
+  };
 
   return (
     <div className="mx-auto flex max-w-[1680px] flex-col gap-4 px-3 py-4 md:px-6 md:py-6">
@@ -116,7 +143,7 @@ export default function LabClient() {
             ]}
           />
           <Track
-            label="View"
+            label={t("lab.view")}
             value={mode}
             onChange={setMode}
             options={[
@@ -138,11 +165,26 @@ export default function LabClient() {
               onChange={(e) => patch.lab({ text: e.target.value })}
               placeholder={t("lab.paste")}
               spellCheck={false}
-              className="field verse min-h-[260px] flex-1 resize-y text-[15.5px] leading-[1.55] lg:min-h-[480px]"
+              aria-label={t("lab.source")}
+              className="field verse min-h-[260px] flex-1 resize-y text-[15.5px] leading-[1.55] lg:min-h-[420px]"
             />
             <div className="grid grid-cols-2 gap-2">
-              <input className="field !py-1.5 text-[12px]" placeholder="Title" value={lab.title ?? ""} onChange={(e) => patch.lab({ title: e.target.value || undefined })} />
-              <input className="field !py-1.5 text-[12px]" placeholder="Author" value={lab.author ?? ""} onChange={(e) => patch.lab({ author: e.target.value || undefined })} />
+              <input className="field !py-1.5 text-[12px]" placeholder={t("lab.title")} aria-label={t("lab.title")} value={lab.title ?? ""} onChange={(e) => patch.lab({ title: e.target.value || undefined })} />
+              <input className="field !py-1.5 text-[12px]" placeholder={t("lab.author")} aria-label={t("lab.author")} value={lab.author ?? ""} onChange={(e) => patch.lab({ author: e.target.value || undefined })} />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Key size="sm" tone="accent" onClick={save} disabled={!a}>
+                {t("lab.save")}
+              </Key>
+              <Key size="sm" onClick={share} disabled={!a}>
+                {t("lab.share")}
+              </Key>
+              <Key size="sm" onClick={() => setCard(true)} disabled={!a}>
+                {t("lab.card")}
+              </Key>
+              <Key size="sm" tone="ghost" onClick={async () => (await copyText(lab.text)) && toast(t("common.copied"))} disabled={!lab.text.trim()}>
+                {t("lab.copy")}
+              </Key>
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="eyebrow">{t("lab.remix")}</span>
@@ -162,7 +204,7 @@ export default function LabClient() {
                       patch.lab({ text: prev });
                     }}
                   >
-                    ↶ Undo
+                    ↶ {t("lab.undo")}
                   </Key>
                 )}
               </div>
@@ -173,9 +215,28 @@ export default function LabClient() {
 
         {/* Poem */}
         <Panel index="B" title={a ? `${a.scheme}` : t("lab.view.scansion")} right={a && <span className="chip chip-accent">{formLabel(a.form.key, ui)} · {Math.round(a.form.confidence * 100)}%</span>}>
-          <div className="max-h-[78vh] overflow-auto p-4 md:p-6">
-            {a ? <PoemView a={a} mode={mode} onWord={setWord} /> : <p className="verse py-20 text-center text-[20px] italic text-[var(--ink-3)]">{t("lab.empty")}</p>}
-          </div>
+          {a ? (
+            <div className="flex flex-col">
+              <div className="border-b border-[var(--line)] px-4 py-2.5">
+                <Player a={a} scope={poemRef} id="lab" hotkey />
+              </div>
+              <div ref={poemRef} className="max-h-[70vh] overflow-auto p-4 md:p-6">
+                <PoemView a={a} mode={mode} onWord={setWord} onLine={(i) => setSelected(sel === i ? null : i)} selected={sel} highlight={focus?.lines} pick={focus?.words} />
+              </div>
+              <div className="border-t border-[var(--line)] p-3">
+                {sel !== null ? (
+                  <Inspector a={a} line={sel} scope={poemRef} onClose={() => setSelected(null)} />
+                ) : (
+                  <p className="px-1 text-[12.5px] text-[var(--ink-3)]">
+                    {mode === "scansion" && <span className="mono mr-3 text-[10.5px]">{t("lab.legend")}</span>}
+                    {t("lab.inspector.hint")}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="verse px-4 py-24 text-center text-[20px] italic text-[var(--ink-3)]">{t("lab.empty")}</p>
+          )}
         </Panel>
 
         {/* Instruments */}
@@ -193,8 +254,8 @@ export default function LabClient() {
                   <Pentagon sig={a.signature} size={200} />
                 </div>
                 <Screen className="relative px-3 pb-2 pt-3">
-                  <MeterGauge a={a} />
-                  <span className="eyebrow mt-1 block !text-[9px]">σ / {t("common.line")}</span>
+                  <MeterGauge a={a} onLine={(i) => setSelected(i)} selected={sel} />
+                  <span className="eyebrow mt-1 block !text-[9px] !normal-case">σ / {t("common.line")}</span>
                 </Screen>
               </div>
             ) : (
@@ -202,15 +263,22 @@ export default function LabClient() {
             )}
           </Panel>
           {word && a && <BabelCard key={word} word={word} lang={a.lang} onClose={() => setWord(null)} />}
+          {a && a.devices.length > 0 && (
+            <Panel index="D" title={t("lab.heard")}>
+              <div className="max-h-[300px] overflow-auto p-2" title={t("lab.heard.tip")}>
+                <Devices a={a} focus={hover?.key ?? null} held={held?.key ?? null} onFocus={setHover} onHold={setHeld} onAtlas={moves.toAtlas} />
+              </div>
+            </Panel>
+          )}
           {a && (
-            <Panel index="D" title={t("lab.families")}>
+            <Panel index="E" title={t("lab.families")}>
               <div className="p-4">
                 <FlowStats a={a} />
               </div>
             </Panel>
           )}
           {a && (
-            <Panel index="E" title={t("lab.echoes")}>
+            <Panel index="F" title={t("lab.echoes")}>
               <div className="flex flex-col gap-3 p-4">
                 <div className="flex flex-wrap gap-1.5">
                   {litNodes.length ? (
@@ -234,7 +302,7 @@ export default function LabClient() {
                       <Key size="sm" tone="accent" onClick={() => moves.toTranspose({ text: lab.text, lang: a.lang, title: lab.title, author: lab.author })}>
                         {t("lab.toTranspose")} →
                       </Key>
-                      <Key size="sm" onClick={() => moves.toLoom({ skeleton: data.skeleton, lang: a.lang })}>
+                      <Key size="sm" onClick={() => moves.toLoom({ skeleton: { ...data.skeleton, title: data.skeleton.title ?? lab.title }, lang: a.lang })}>
                         {t("lab.toLoom")}
                       </Key>
                       <Key size="sm" tone="ghost" onClick={() => download(`${(lab.title ?? "skeleton").replace(/\W+/g, "-").toLowerCase()}.skeleton.json`, JSON.stringify(data.skeleton, null, 2))}>
@@ -252,11 +320,11 @@ export default function LabClient() {
       {/* Lens */}
       {a && (
         <Panel
-          index="F"
+          index="G"
           title={t("lab.lens")}
           right={
             <div className="flex items-center gap-2">
-              <input className="field hidden !h-[30px] !w-[320px] !py-1 text-[12px] md:block" placeholder={t("lab.ask")} value={ask} onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setLensRun((n) => n + 1)} />
+              <input className="field hidden !h-[30px] !w-[320px] !py-1 text-[12px] md:block" placeholder={t("lab.ask")} aria-label={t("lab.ask")} value={ask} onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setLensRun((n) => n + 1)} />
               <Key size="sm" tone="accent" onClick={() => setLensRun((n) => n + 1)}>
                 {t("lab.read")} ⏎
               </Key>
@@ -288,6 +356,8 @@ export default function LabClient() {
           </div>
         </Panel>
       )}
+
+      {card && a && <CardDialog a={a} title={fallbackTitle} author={lab.author} meter={meterText} onClose={() => setCard(false)} />}
     </div>
   );
 }

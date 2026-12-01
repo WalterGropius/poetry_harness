@@ -170,7 +170,21 @@ export function analyze(text: string, opts: AnalyzeOptions = {}): Analysis {
       }
       positional = ok / Math.max(1, real.length);
     }
-    const share = Math.max(globalShare, positional);
+    // Stanzas of several shapes that each keep their own columns (Le Pont Mirabeau: 10·4·6·10 and a 7·7 refrain),
+    // or stanzas each in one measure of their own (Les Djinns, growing from two syllables to ten).
+    const bySize = new Map<number, number[][]>();
+    stanzas.forEach((st) => bySize.set(st.length, [...(bySize.get(st.length) ?? []), st]));
+    let grouped = 0;
+    for (const [size, group] of bySize) {
+      if (group.length < 2) continue;
+      for (let k = 0; k < size; k++) {
+        const col = group.map((st) => lines[st[k]].count);
+        const m = mode(col);
+        grouped += col.filter((c) => c === m).length;
+      }
+    }
+    const isometric = stanzas.length >= 3 ? stanzas.reduce((n, st) => n + (st.length >= 3 ? st.filter((i) => lines[i].count === mode(st.map((j) => lines[j].count))).length : 0), 0) : 0;
+    const share = Math.max(globalShare, positional, grouped / Math.max(1, real.length), isometric / Math.max(1, real.length));
     meterInfo = {
       foot: null,
       feet: null,
@@ -215,7 +229,17 @@ export function analyze(text: string, opts: AnalyzeOptions = {}): Analysis {
     for (let i = 0; i + 1 < L.length; i += 2) if (L[i] !== "x" && L[i] === L[i + 1]) c += 2;
     return c / Math.max(1, L.length);
   })();
-  const ff = flowFeatures(flow, real.length, coupletShare);
+  const counts = real.map((l) => l.count);
+  const meanCount = counts.reduce((x, y) => x + y, 0) / Math.max(1, counts.length);
+  const spread = Math.sqrt(counts.reduce((x, y) => x + (y - meanCount) ** 2, 0) / Math.max(1, counts.length));
+  const ff = flowFeatures(flow, {
+    vowelOnly: lang !== "en",
+    lineCount: real.length,
+    coupletShare,
+    longestStanza: Math.max(0, ...stanzas.map((st) => st.length)),
+    identicalShare: pairs.filter((p) => p.quality === "identical").length / Math.max(1, pairs.length),
+    classical: meterInfo.kind === "syllabic" || (meterInfo.kind === "accentual-syllabic" && meterInfo.regularity >= 0.76 && spread < 0.6),
+  });
   if (ff.includes("form:rap-verse") && ["form:unknown", "form:free-verse", "form:couplet", "form:quatrain"].includes(form.key)) {
     form.key = "form:rap-verse";
     form.confidence = Math.min(0.9, 0.5 + flow.density);

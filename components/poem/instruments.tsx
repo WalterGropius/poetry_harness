@@ -48,25 +48,32 @@ export function Pentagon({ sig, ghost, size = 180, label = true }: { sig: Signat
   );
 }
 
-/** Syllables per line as bars, with the dominant count as a reference rail. */
-export function MeterGauge({ a, height = 64 }: { a: Analysis; height?: number }) {
+/** Syllables per line as bars, with the dominant count as a reference rail. Click a bar to open its line. */
+export function MeterGauge({ a, height = 64, onLine, selected = null }: { a: Analysis; height?: number; onLine?: (index: number) => void; selected?: number | null }) {
   const real = a.lines.filter((l) => l.words.length);
   const max = Math.max(...real.map((l) => l.count), a.meter.syllables ?? 0, 1);
   const w = Math.max(3, Math.min(14, 260 / Math.max(1, real.length)));
   const ref = a.meter.syllables ?? 0;
+  const top = height - 6;
   return (
-    <div className="flex items-end gap-[2px]" style={{ height }}>
-      {real.map((l) => {
-        const h = (l.count / max) * (height - 6);
+    <div className="relative flex items-end gap-[2px]" style={{ height }}>
+      {ref > 0 && <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[var(--line-3)]" style={{ bottom: (ref / max) * top }} />}
+      {real.map((l, k) => {
+        const h = (l.count / max) * top;
         const off = l.count !== ref;
         const dev = l.meter?.deviations.length ?? 0;
-        return (
-          <div key={l.index} className="group relative flex flex-col items-center" style={{ width: w }} title={`${l.index + 1}: ${l.count}σ ${l.meter?.template ?? ""}`}>
-            <div className="w-full rounded-[2px] transition-all" style={{ height: h, background: off ? "var(--warn)" : dev > 1 ? "color-mix(in oklab, var(--accent) 55%, var(--ink-3))" : "var(--accent)", opacity: off ? 0.75 : 1, boxShadow: "inset 0 1px 0 rgba(255,255,255,.25)" }} />
+        const bar = <div className="w-full rounded-[2px] transition-all" style={{ height: h, background: off ? "var(--warn)" : dev > 1 ? "color-mix(in oklab, var(--accent) 55%, var(--ink-3))" : "var(--accent)", opacity: off ? 0.75 : 1, boxShadow: selected === l.index ? "0 0 0 1.5px var(--ion)" : "inset 0 1px 0 rgba(255,255,255,.25)" }} />;
+        const title = `${k + 1}: ${l.count}σ ${l.meter?.template ?? ""}`;
+        return onLine ? (
+          <button key={l.index} type="button" onClick={() => onLine(l.index)} className="relative flex h-full cursor-pointer flex-col justify-end" style={{ width: w }} title={title} aria-label={title}>
+            {bar}
+          </button>
+        ) : (
+          <div key={l.index} className="relative flex h-full flex-col justify-end" style={{ width: w }} title={title}>
+            {bar}
           </div>
         );
       })}
-      {ref > 0 && <div className="pointer-events-none absolute" />}
     </div>
   );
 }

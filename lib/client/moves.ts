@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 import type { Lang } from "@/lib/atlas/types";
 import { NODES } from "@/lib/atlas/nodes";
-import type { Skeleton } from "@/lib/prosody/types";
+import type { Analysis, Skeleton } from "@/lib/prosody/types";
 import { getState, patch } from "./store";
 
 /** Moves between stations: the poem travels with you. */
@@ -63,4 +63,24 @@ export function download(name: string, text: string, type = "application/json") 
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export const FOOT_LABEL: Record<string, Record<Lang, string>> = {
+  iamb: { en: "iamb", fr: "iambe", cs: "jamb" },
+  trochee: { en: "trochee", fr: "trochée", cs: "trochej" },
+  anapest: { en: "anapest", fr: "anapeste", cs: "anapest" },
+  dactyl: { en: "dactyl", fr: "dactyle", cs: "daktyl" },
+  amphibrach: { en: "amphibrach", fr: "amphibraque", cs: "amfibrach" },
+};
+const KIND_LABEL: Record<string, Record<Lang, string>> = {
+  syllabic: { en: "syllabic", fr: "syllabique", cs: "sylabický" },
+  accentual: { en: "accentual", fr: "accentuel", cs: "přízvučný" },
+  free: { en: "free verse", fr: "vers libre", cs: "volný verš" },
+};
+
+/** "iamb ×5", "syllabic · 12σ", "free verse" — the metre in a few characters. */
+export function meterLabel(a: Pick<Analysis, "meter">, ui: Lang, or = "/"): string {
+  const m = a.meter;
+  if (m.kind === "accentual-syllabic" && m.foot) return `${FOOT_LABEL[m.foot][ui]} ×${m.feet}${m.alt ? ` ${or} ${FOOT_LABEL[m.alt][ui]}` : ""}`;
+  return `${KIND_LABEL[m.kind]?.[ui] ?? m.kind}${m.kind === "syllabic" && m.syllables ? ` · ${m.syllables}σ` : ""}`;
 }

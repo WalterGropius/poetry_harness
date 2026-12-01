@@ -52,7 +52,15 @@ export interface MeterFit {
   template: string;
   /** Indices of syllables that deviate from the template. */
   deviations: number[];
+  /** Template slot each counted syllable landed on (-1 = an extra syllable the template has no room for). */
+  slots: number[];
+  /** The classic licence the winning template stands for, if any. */
+  licence: Licence | null;
+  /** Slots added (+) or dropped (−) before the first full foot (anacrusis / headless line). */
+  lead: number;
 }
+
+export type Licence = "feminine" | "double-feminine" | "headless" | "catalectic" | "anacrusis";
 
 export type Foot = "iamb" | "trochee" | "anapest" | "dactyl" | "amphibrach";
 
@@ -187,9 +195,11 @@ export interface SkeletonLine {
   rhyme: string;
   ending: Ending;
   caesura: number | null;
-  /** Refrain id when the line repeats (A1, A2, …). */
+  /** Refrain id when the line repeats (R1, R2, …). */
   refrain?: string;
-  /** Source end word (for sestina-like end-word constraints). */
+  /** End-word slot (W1, W2, …): lines sharing a slot end on the same word (sestina, a ghazal's radif). */
+  end?: string;
+  /** Source end word (kept for reference; the constraint is carried by `end`). */
   endWord?: string;
 }
 

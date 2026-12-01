@@ -77,7 +77,7 @@ export function detectDevices(lines: Line[], lang: Lang, rhymeOf: RhymeFn): Devi
     if (w) endWords.set(w, [...(endWords.get(w) ?? []), l.index]);
   });
   // Refrain: identical lines.
-  const norm = (s: string) => lower(s).replace(/[^\p{L}\s]/gu, "").replace(/\s+/g, " ").trim();
+  const norm = (s: string) => lower(s).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ").trim();
   const seen = new Map<string, number[]>();
   real.forEach((l) => {
     const k = norm(l.text);

@@ -1,4 +1,4 @@
-import { isFunctionWord, lower, splitOrthographic } from "./text";
+import { chunkBySpans, isFunctionWord, lower, spoken } from "./text";
 import type { Ending, RhymeInfo, Syllable } from "./types";
 
 /** Returns ARPAbet pronunciations ("K AE1 T") for a lowercase word, or undefined. */
@@ -24,7 +24,7 @@ function clean(word: string): string {
 
 /** Look a word up, trying common poetic spellings (dimm'd, o'er, ev'ry, wander'st…). */
 export function pronounce(word: string, lex?: EnLexicon): EnPron {
-  const w = lower(word);
+  const w = lower(spoken(word, "en"));
   const tries: string[] = [w, w.replace(/^'|'$/g, "")];
   if (w.endsWith("'d")) tries.push(w.slice(0, -2) + "ed", w.slice(0, -2) + "d");
   if (w.endsWith("'st")) tries.push(w.slice(0, -3) + "est");
@@ -58,6 +58,25 @@ export function pronounce(word: string, lex?: EnLexicon): EnPron {
         }
         return { phones, source: "lexicon" };
       }
+    }
+  }
+  // Not in the lexicon. If the word ENDS in a word the lexicon knows (Eremite → mite, Sennacherib → rib),
+  // borrow that ending's sounds: the rhyme is then heard, not spelled. The syllable count stays the guess's.
+  const bare = clean(word).replace(/[^a-z]/g, "");
+  if (lex && bare.length >= 4) {
+    const guess = guessPhones(bare);
+    const total = guess.filter((p) => ARPA_VOWEL.test(p)).length;
+    for (let cut = 1; cut <= bare.length - 3; cut++) {
+      const tail = lex(bare.slice(cut))?.[0]?.split(" ");
+      if (!tail) continue;
+      const tailVowels = tail.filter((p) => ARPA_VOWEL.test(p)).length;
+      if (!tailVowels || tailVowels >= total) continue;
+      // The head keeps the guessed number of syllables, unstressed; the borrowed tail keeps its own stress.
+      const head: string[] = [];
+      const first = bare[0];
+      if (!/[aeiouy]/.test(first)) head.push(first.toUpperCase());
+      for (let i = 0; i < total - tailVowels; i++) head.push("AH0");
+      return { phones: [...head, ...tail], source: "lexicon" };
     }
   }
   return { phones: guessPhones(clean(word)), source: "guess" };
@@ -143,7 +162,7 @@ function buildSyllables(word: string, wordIndex: number, phones: string[]): Syll
   const n = Math.max(1, vowels.length);
   const fn = isFunctionWord(word, "en");
   const mono = n === 1;
-  const chunks = splitOrthographic(word, n, /[aeiouyAEIOUY]/, "en");
+  const chunks = chunksFor(word, n, phones);
   const syls: Syllable[] = vowels.map((v, i) => {
     const m = v.match(ARPA_VOWEL)!;
     let stress = Number(m[2] ?? 0) as 0 | 1 | 2;
@@ -164,6 +183,82 @@ function buildSyllables(word: string, wordIndex: number, phones: string[]): Syll
   return syls;
 }
 
+/**
+ * Cut a spelling into one display chunk per sounded syllable. English hides silent e's inside
+ * words (some|time, love|ly, eve|ry), so when the letters offer more vowel groups than the
+ * pronunciation has vowels, the silent ones are folded into the syllable before them.
+ */
+export function chunksFor(word: string, n: number, phones: string[]): string[] {
+  if (n <= 1 || word.length <= 1) return [word];
+  const w = word.toLowerCase();
+  const isV = (c: string | undefined) => !!c && "aeiouy".includes(c);
+  const groups: [number, number][] = [];
+  for (let i = 0; i < w.length; ) {
+    if (w[i] === "u" && w[i - 1] === "q") i++; // the u of "qu" is part of the consonant
+    else if (isV(w[i])) {
+      let j = i;
+      while (isV(w[j + 1])) j++;
+      groups.push([i, j + 1]);
+      i = j + 1;
+    } else i++;
+  }
+  if (!groups.length) return [word];
+  const fold = (k: number) => {
+    groups[k - 1] = [groups[k - 1][0], groups[k][1]];
+    groups.splice(k, 1);
+  };
+  const lone = (k: number) => groups[k][1] - groups[k][0] === 1 && w[groups[k][0]] === "e" && !isV(w[groups[k][0] - 1]);
+  const endsOnConsonant = !ARPA_VOWEL.test(phones[phones.length - 1] ?? "");
+  // A final consonant + e (or -es, -ed) that the pronunciation does not sound.
+  const last = groups.length - 1;
+  // (Not the -le of "people", "little": there the e stands for the syllable.)
+  if (last > 0 && lone(last) && endsOnConsonant && /e(?:s|d|'s|'d)?$/.test(w) && (groups.length > n || (/[^aeiouy]e$/.test(w) && !/[^aeiouy]le$/.test(w)))) fold(last);
+  // Silent e's inside the word: fold the leftmost lone e that sits between consonants.
+  while (groups.length > n) {
+    let k = -1;
+    for (let g = 1; g < groups.length; g++)
+      if (lone(g) && !isV(w[groups[g][1]]) && groups[g][1] < w.length) {
+        k = g;
+        break;
+      }
+    if (k < 0) break;
+    fold(k);
+  }
+  while (groups.length > n && groups.length > 1) fold(groups.length - 1);
+  // A syllable with no vowel letter: the sonorant carries it (rhy|thm, coul|dn't, pri|sm).
+  if (groups.length < n) {
+    const end = groups[groups.length - 1][1];
+    for (let i = end + 1; i < w.length && groups.length < n; i++) {
+      if ("mnlr".includes(w[i]) && !isV(w[i - 1]) && w[i - 1] !== "'" && !isV(w[i + 1])) groups.push([i, i + 1]);
+    }
+  }
+  // Hiatus the spelling writes as one group (po|em, cre|ate, li|on): split the longest group.
+  while (groups.length < n) {
+    let k = -1;
+    let len = 1;
+    groups.forEach(([a, b], idx) => {
+      if (b - a > len) {
+        len = b - a;
+        k = idx;
+      }
+    });
+    if (k < 0) break;
+    const [a, b] = groups[k];
+    groups.splice(k, 1, [a, a + 1], [a + 1, b]);
+  }
+  // A folded group ends on its silent e, so the cut falls after it; the nucleus proper is its first vowel run.
+  const chunks = chunkBySpans(word, groups, "en");
+  // lit|tle, mid|dle, bat|tle: the consonant before -le goes with it.
+  const lastChunk = chunks[chunks.length - 1];
+  const prev = chunks[chunks.length - 2];
+  if (prev && /^le(?:s|d)?$/i.test(lastChunk) && prev.length > 1 && !isV(prev[prev.length - 1].toLowerCase())) {
+    chunks[chunks.length - 2] = prev.slice(0, -1);
+    chunks[chunks.length - 1] = prev.slice(-1) + lastChunk;
+  }
+  while (chunks.length < n) chunks.push("");
+  return chunks;
+}
+
 export function onsetOf(word: string, lex?: EnLexicon): string {
   const { phones, source } = pronounce(word, lex);
   const first = phones[0];
@@ -181,8 +276,13 @@ export function onsetOf(word: string, lex?: EnLexicon): string {
 
 export function rhymeInfo(word: string, lex?: EnLexicon): RhymeInfo {
   const { phones, source } = pronounce(word, lex);
-  const w = lower(word).replace(/[^a-z']/g, "");
+  const w = lower(spoken(word, "en")).replace(/[^a-z']/g, "");
   if (source === "guess") return { ...spellingRhyme(w), guessed: true };
+  return rhymeFromPhones(phones, w);
+}
+
+/** Rhyme of a word whose pronunciation is already in hand (the rhyme index walks the whole lexicon this way). */
+export function rhymeFromPhones(phones: string[], w: string): RhymeInfo {
   // Last stressed vowel (1 or 2); if none, last vowel.
   let k = -1;
   for (let i = phones.length - 1; i >= 0; i--) {

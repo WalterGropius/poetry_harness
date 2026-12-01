@@ -6,11 +6,14 @@ import { REGISTERS } from "@/lib/ai/registers";
 import { POEMS, poemById } from "@/lib/corpus/poems";
 import { analyzeOnce, LETTER_COLORS, streamNdjson, useAnalysis, useT, useUiLang } from "@/lib/client/hooks";
 import { formLabel, useMoves } from "@/lib/client/moves";
-import { getState, patch, useVerso, type RelayStep } from "@/lib/client/store";
+import { getState, patch, savePoem, useVerso, type RelayStep } from "@/lib/client/store";
+import { toast } from "@/lib/client/toast";
+import { fmt } from "@/lib/i18n";
 import type { Skeleton, SkeletonFit } from "@/lib/prosody/types";
 import { describeSkeleton } from "@/lib/prosody/skeleton";
 import { Key, Knob, Panel, Screen, Spinner, Track } from "@/components/ui/controls";
 import { Pentagon } from "@/components/poem/instruments";
+import { Player } from "@/components/poem/Player";
 
 /** The rhythm with the words taken out: one row per line, one cell per syllable. */
 export function SkeletonStrip({ s, fit, active }: { s: Skeleton; fit?: SkeletonFit | null; active?: number }) {
@@ -78,7 +81,10 @@ export default function TransposeClient() {
   const [offline, setOffline] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [demo, setDemo] = useState(isDemo ? 0 : -1);
+  const [repairing, setRepairing] = useState(0);
+  const [repaired, setRepaired] = useState<{ changed: number[]; before: number; after: number } | null>(null);
   const abort = useRef<(() => void) | null>(null);
+  const outRef = useRef<HTMLDivElement>(null);
 
   // ?relay=demo seeds the chain with Sonnet 18 (an external store, so an effect is the right place).
   useEffect(() => {
@@ -89,6 +95,8 @@ export default function TransposeClient() {
 
   const current: RelayStep | undefined = relay[relay.length - 1];
   const { data: srcData } = useAnalysis(current?.text ?? "", current?.lang ?? "auto");
+  // The finished transposition, read in full by the engine so it can be heard.
+  const { data: outData } = useAnalysis(result?.text ?? "", targetLang);
 
   const runTranspose = useCallback(() => {
     const src = getState().relay.at(-1);
@@ -98,23 +106,31 @@ export default function TransposeClient() {
     setOut([]);
     setFit(null);
     setResult(null);
+    setRepaired(null);
     setErr(null);
     abort.current = streamNdjson(
       "/api/transpose",
-      { source: { text: src.text, lang: src.lang, title: src.title, author: src.author }, target: { lang: targetLang, register, story }, fidelity, chaos, chaosSeed: Math.floor(Math.random() * 1e5) },
+      { source: { text: src.text, lang: src.lang, title: src.title, author: src.author }, target: { lang: targetLang, register, story }, fidelity, chaos, chaosSeed: Math.floor(Math.random() * 1e5), ui: getState().ui.lang },
       (e) => {
         if (e.type === "meta") {
           setOffline(!!e.offline);
           setSkeleton(e.skeleton as Skeleton);
         }
         if (e.type === "line") setOut((o) => [...o, String(e.text)]);
+        // The engine sent a line back with its notes and the poet rewrote it.
+        if (e.type === "repair") setOut((o) => o.map((x, k) => (k === Number(e.i) ? String(e.text) : x)));
+        if (e.type === "repairing") setRepairing(Number(e.n));
         if (e.type === "fit") {
           setFit(e.fit as SkeletonFit);
+          setRepaired((e.repaired as { changed: number[]; before: number; after: number } | null) ?? null);
           setResult({ text: String(e.text), analysis: e.analysis as never });
         }
         if (e.type === "error") setErr(String(e.message));
       },
-      () => setBusy(false),
+      () => {
+        setBusy(false);
+        setRepairing(0);
+      },
     );
   }, [targetLang, register, story, fidelity, chaos]);
 
@@ -268,6 +284,7 @@ export default function TransposeClient() {
                   {busy ? <Spinner label={t("common.working")} /> : `${t("tr.run")} → ${targetLang.toUpperCase()}`}
                 </Key>
                 {offline && <span className="chip chip-accent">{t("status.offline")} · cento</span>}
+                {repairing > 0 && <span className="chip chip-lit">⟲ {fmt(t("tr.repairing"), { n: repairing })}</span>}
                 {err && <span className="text-[13px] text-[var(--bad)]">{err}</span>}
               </div>
             </section>
@@ -284,10 +301,10 @@ export default function TransposeClient() {
               }
             >
               <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_auto]">
-                <div className="flex flex-col">
+                <div className="flex flex-col" ref={outRef}>
                   {outText ? (
                     outText.split("\n").map((l, i) => (
-                      <p key={i} className={`verse rise text-[18px] leading-[1.5] ${l.trim() ? "" : "h-4"}`}>
+                      <p key={i} data-line={i} className={`verse rise rounded px-1 text-[18px] leading-[1.5] ${l.trim() ? "" : "h-4"}`}>
                         {l}
                       </p>
                     ))
@@ -305,6 +322,11 @@ export default function TransposeClient() {
                 <div className="flex flex-wrap items-center gap-3 border-t border-[var(--line)] p-4">
                   {result.analysis && <Pentagon sig={result.analysis.signature} ghost={srcData?.analysis.signature} size={150} />}
                   <div className="flex flex-col gap-2">
+                    {repaired && repaired.changed.length > 0 && (
+                      <span className="chip chip-lit w-fit">
+                        ⟲ {fmt(t("tr.repaired"), { n: repaired.changed.length, a: Math.round(repaired.before * 100), b: Math.round(repaired.after * 100) })}
+                      </span>
+                    )}
                     {result.analysis && (
                       <span className="mono text-[11px] text-[var(--ink-2)]">
                         {result.analysis.scheme} · {formLabel(result.analysis.form.key, ui)} · flow {Math.round(result.analysis.flow.density * 100)}% · {result.analysis.flow.multis} multis
@@ -315,7 +337,16 @@ export default function TransposeClient() {
                         {t("tr.relay")} →
                       </Key>
                       <Key onClick={() => moves.toLab(result.text, targetLang, { title: story || undefined })}>{t("loom.toLab")}</Key>
+                      <Key
+                        onClick={() => {
+                          savePoem({ title: (story || result.text.split("\n")[0]).slice(0, 80), text: result.text, lang: targetLang, origin: "transpose", form: result.analysis?.form.key, scheme: result.analysis?.scheme, lines: out.length, signature: result.analysis?.signature });
+                          toast(t("lab.saved"));
+                        }}
+                      >
+                        {t("loom.save")}
+                      </Key>
                     </div>
+                    {outData && <Player a={outData.analysis} scope={outRef} id="transpose" mini />}
                   </div>
                 </div>
               )}
