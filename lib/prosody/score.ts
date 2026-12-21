@@ -6,6 +6,7 @@
  * Pure: time is counted in units (syllable slots, or quarter-note beats); the player sets the tempo.
  */
 import { weigh } from "./inspect";
+import { LETTERS } from "./letters";
 import type { Analysis, Line, Syllable } from "./types";
 
 export type ScoreMode = "pulse" | "beat";
@@ -37,8 +38,6 @@ export interface Score {
   bars: number[];
   length: number;
 }
-
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWYZ";
 
 function counted(l: Line): Syllable[] {
   return l.syllables.filter((s) => !s.elided);
