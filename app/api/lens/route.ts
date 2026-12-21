@@ -2,8 +2,9 @@ import { streamText } from "ai";
 import { z } from "zod";
 import { body as readBody } from "@/lib/server/http";
 import { LangOrAuto, LangSchema } from "@/lib/server/schemas";
-import { gatewayOptions, hasGateway, MODELS } from "@/lib/ai/config";
+import { gatewayOptions, hasGateway, limits, MODELS } from "@/lib/ai/config";
 import { analysisDigest, POET } from "@/lib/ai/prompts";
+import { watchStream } from "@/lib/ai/watch";
 import { NODES } from "@/lib/atlas/nodes";
 import type { Lang } from "@/lib/atlas/types";
 import { offlineLensPatches } from "@/lib/genui/offline-spec";
@@ -59,13 +60,18 @@ export async function POST(req: Request) {
 
   if (!hasGateway()) {
     const patches = offlineLensPatches(analysis, ui, NODES, lit, ctx.title);
+    let gone = false;
     const stream = new ReadableStream<Uint8Array>({
       async start(c) {
         for (const p of patches) {
+          if (gone) return;
           c.enqueue(enc.encode(JSON.stringify(p) + "\n"));
           await sleep(70);
         }
-        c.close();
+        if (!gone) c.close();
+      },
+      cancel() {
+        gone = true;
       },
     });
     return new Response(stream, { headers: { "content-type": "text/plain; charset=utf-8", "x-verso-offline": "1" } });
@@ -80,47 +86,83 @@ export async function POST(req: Request) {
     .join(", ");
   const langName = { en: "English", fr: "French", cs: "Czech" }[ui];
 
+  const watch = watchStream("lens");
+  // The reader closing the page must stop the model as well.
+  const gone = new AbortController();
   const result = streamText({
     model: MODELS.reader,
     instructions: `${POET}\n\n${LENS_RULES}\n\nATLAS IDS: ${atlasList}`,
     prompt: `Write every visible string of the reading in ${langName} (the reader's interface language), quoting the poem in its own language.${body.prompt ? `\nThe reader asks: ${body.prompt}` : ""}\n\n${ctx.title ? `“${ctx.title}”${ctx.author ? ` — ${ctx.author}` : ""}\n` : ""}POEM:\n${text}\n\nENGINE FACTS:\n${analysisDigest(analysis)}\nLit Atlas nodes: ${lit.join(", ") || "none"}`,
     reasoning: "low",
     providerOptions: gatewayOptions(["lens"]),
-    abortSignal: req.signal,
-    onError: ({ error }) => console.error("[lens]", error),
+    abortSignal: AbortSignal.any([req.signal, gone.signal]),
+    ...limits({ seconds: 110, tokens: 16000 }),
+    ...watch.callbacks,
   });
+
+  // The first glyph is awaited before answering, so a model that fails outright is an error the Lens can show, not a blank page.
+  const glyphs = readGlyphs(result.textStream);
+  const first = await glyphs.next().catch((err: unknown) => {
+    console.error("[lens stream]", err);
+    return { done: true as const, value: undefined };
+  });
+  if (first.done) return Response.json({ error: watch.failure()?.message ?? "The reader returned nothing usable. Try again." }, { status: 502 });
 
   const stream = new ReadableStream<Uint8Array>({
     async start(c) {
-      let buf = "";
-      const forward = (line: string) => {
-        const t = line.trim().replace(/^```(?:jsonl?|json)?$/, "");
-        if (!t || !t.startsWith("{")) return;
-        try {
-          const patch = JSON.parse(t) as { op: string; path: string; value?: { type?: string } };
-          if (patch.path?.startsWith("/elements/") && patch.op === "add" && patch.value && typeof patch.value === "object" && "type" in patch.value) {
-            if (!TYPES.has(String(patch.value.type))) return; // guardrail: unknown glyphs never reach the client
-          }
-          c.enqueue(enc.encode(JSON.stringify(patch) + "\n"));
-        } catch (e) {
-          if (process.env.NODE_ENV !== "production") console.warn("[lens] dropped:", (e as Error).message, JSON.stringify(t.slice(-80)));
-        }
+      const send = (patch: Patch) => {
+        if (!gone.signal.aborted) c.enqueue(enc.encode(JSON.stringify(patch) + "\n"));
       };
       try {
-        for await (const chunk of result.textStream) {
-          buf += chunk;
-          const parts = buf.split("\n");
-          buf = parts.pop() ?? "";
-          parts.forEach(forward);
-        }
-        forward(buf);
-        const fin = await result.finishReason;
-        if (process.env.NODE_ENV !== "production") console.log("[lens] finish:", fin, (await result.usage).outputTokens);
+        send(first.value);
+        for await (const patch of glyphs) send(patch);
+        const failed = watch.failure();
+        if (failed) throw failed;
+        if (process.env.NODE_ENV !== "production") console.log("[lens] finish:", await result.finishReason, (await result.usage).outputTokens);
+        if (!gone.signal.aborted) c.close();
       } catch (err) {
-        console.error("[lens stream]", err);
+        if (!gone.signal.aborted) c.error(err); // the hook keeps what was drawn and says the reading broke off
       }
-      c.close();
+    },
+    cancel() {
+      gone.abort();
     },
   });
   return new Response(stream, { headers: { "content-type": "text/plain; charset=utf-8" } });
+}
+
+interface Patch {
+  op: string;
+  path: string;
+  value?: unknown;
+}
+
+/** The JSON patches in a model's text, one per line; anything else, and glyphs outside the catalog, never reach the client. */
+async function* readGlyphs(text: AsyncIterable<string>): AsyncGenerator<Patch, undefined> {
+  const read = (line: string): Patch | null => {
+    const t = line.trim();
+    if (!t.startsWith("{")) return null;
+    try {
+      const patch = JSON.parse(t) as Partial<Patch>;
+      if (typeof patch.op !== "string" || typeof patch.path !== "string") return null;
+      const v = patch.value;
+      if (patch.path.startsWith("/elements/") && v && typeof v === "object" && "type" in v && !TYPES.has(String(v.type))) return null;
+      return patch as Patch;
+    } catch (e) {
+      if (process.env.NODE_ENV !== "production") console.warn("[lens] dropped:", (e as Error).message, JSON.stringify(t.slice(-80)));
+      return null;
+    }
+  };
+  let buf = "";
+  for await (const chunk of text) {
+    buf += chunk;
+    const parts = buf.split("\n");
+    buf = parts.pop() ?? "";
+    for (const p of parts) {
+      const patch = read(p);
+      if (patch) yield patch;
+    }
+  }
+  const last = read(buf);
+  if (last) yield last;
 }

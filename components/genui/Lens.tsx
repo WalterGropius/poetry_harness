@@ -201,8 +201,7 @@ export function Lens({ a, text, lang, title, author, ask, run, act, onState }: {
   }, [run, send]);
   useEffect(() => onState?.({ streaming: isStreaming }), [isStreaming, onState]);
   let body: ReactNode = null;
-  if (error) body = <p className="text-[var(--bad)]">{t("common.error")}: {error.message}</p>;
-  else if (spec?.root)
+  if (spec?.root)
     body = (
       <JSONUIProvider registry={registry}>
         <Renderer spec={spec} registry={registry} loading={isStreaming} />
@@ -217,6 +216,12 @@ export function Lens({ a, text, lang, title, author, ask, run, act, onState }: {
           </div>
         )}
         {body}
+        {/* Under the reading, not instead of it: what was drawn before a stream broke off is still worth having. */}
+        {error && (
+          <p className="text-[var(--bad)]" role="alert">
+            {t("common.error")}: {error.message}
+          </p>
+        )}
       </div>
     </Ctx.Provider>
   );

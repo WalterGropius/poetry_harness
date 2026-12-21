@@ -1,7 +1,8 @@
 import { generateText } from "ai";
-import { gatewayOptions, hasGateway, MODELS } from "@/lib/ai/config";
+import { gatewayOptions, hasGateway, limits, MODELS } from "@/lib/ai/config";
 import { centoPoem, rng } from "@/lib/ai/offline";
 import { LANG_NAME, POET } from "@/lib/ai/prompts";
+import { explain } from "@/lib/ai/watch";
 import { extractSkeleton } from "@/lib/prosody/skeleton";
 import { z } from "zod";
 import { analyzeText } from "@/lib/server/engine";
@@ -56,15 +57,23 @@ export async function POST(req: Request) {
       const instr = AI_OPS[op];
       if (!instr) return Response.json({ error: `unknown op ${op}` }, { status: 400 });
       if (!hasGateway()) return Response.json({ error: "This remix needs the AI Gateway (set AI_GATEWAY_API_KEY). Offline remixes: reverse, mirror, erasure, cento." }, { status: 503 });
-      const res = await generateText({
-        model: MODELS.poet,
-        instructions: POET,
-        prompt: `${instr}\nWrite in ${LANG_NAME[a.lang]}. Return only the new poem.\n\n${text}`,
-        reasoning: "low",
-        providerOptions: gatewayOptions([`remix:${op}`]),
-        abortSignal: req.signal,
-      });
-      return Response.json({ text: res.text.trim(), note: instr });
+      try {
+        const res = await generateText({
+          model: MODELS.poet,
+          instructions: POET,
+          prompt: `${instr}\nWrite in ${LANG_NAME[a.lang]}. Return only the new poem.\n\n${text}`,
+          reasoning: "low",
+          providerOptions: gatewayOptions([`remix:${op}`]),
+          abortSignal: req.signal,
+          ...limits({ seconds: 80, tokens: 8000 + text.length * 2 }),
+        });
+        const poem = res.text.trim();
+        if (!poem) return Response.json({ error: "The poet returned nothing. Try again." }, { status: 502 });
+        return Response.json({ text: poem, note: instr });
+      } catch (err) {
+        console.error("[remix]", err);
+        return Response.json({ error: explain(err) }, { status: 502 });
+      }
     }
   }
 }
