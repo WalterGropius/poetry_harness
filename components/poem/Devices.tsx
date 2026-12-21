@@ -61,7 +61,10 @@ export function Devices({ a, focus, held, onFocus, onHold, onAtlas }: { a: Analy
                   <Glyph kind={node.kind} r={4} color={KIND_COLOR[node.kind]} />
                 </svg>
               )}
-              <span className="min-w-0 flex-1 truncate text-[13px]">{node?.label[ui] ?? key.replace(/^\w+:/, "")}</span>
+              <span className="min-w-0 flex-1 truncate text-[13px]">
+                {node?.label[ui] ?? key.replace(/^\w+:/, "")}
+                {key === "device:acrostic" && <span className="block whitespace-normal text-[12px] text-[var(--accent)]">{ds.map((d) => d.evidence).join(", ")}</span>}
+              </span>
               <span className="mono shrink-0 text-[10px] text-[var(--ink-3)]">
                 {lines.length > 6 ? `${lines.slice(0, 5).join(" ")} … ${lines.length}` : lines.join(" ")}
               </span>

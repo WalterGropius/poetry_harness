@@ -30,6 +30,8 @@ The syllable being sounded lights up in the poem. `space` plays and stops in the
 
 Click a line number in the Lab and the **line inspector** (`lib/prosody/inspect.ts`) lays it out foot by foot and says, in plain words and in your interface language, what the line does: *initial inversion* (“Sometime too hot…”), *spondee* (“Rough winds”), *pyrrhic*, *feminine ending*, *headless*, *catalectic*, *anacrusis*; in French which e muets are counted, elided or dropped at the line end, where the diérèse falls, the césure and the *coupes* (`2/4//2/4`); in Czech the proclitic groups (*ku lásce*), syllabic r / l, the monosyllabic upbeat and the dactylic incipit. The scansion view marks the **beats** (`/ \ x`) over the words' own stress (shading), with foot bars — the tension between the two is the poem's rhythm.
 
+It also reads down the margin. Paste the poem that closes *Through the Looking-Glass* and the engine finds **ALICE PLEASANCE LIDDELL**; paste Villon's ballade for his mother and he signs it (`lib/prosody/acrostic.ts`).
+
 The same panel lists **what the engine heard** (every device, hover to see it in the poem), and from there a poem can be **saved** to your shelf, sent as a **share link** (the poem rides compressed in the URL fragment — nothing is uploaded), or exported as a **poem card** (PNG): the text underlined by its own scansion, rhyme letters, the 5D signature.
 
 ## Train the ear — the Dojo (`lib/server/dojo.ts`)
@@ -58,7 +60,7 @@ Deterministic, fast, offline. No model is asked to count.
 | stress | lexical stress; monosyllables metrically flexible; poetic variants chosen by the poem's own norm (*ev'ry, temp'rate, fire*) | accent tonique on the word's last full syllable; **césure** at 6 (alexandrin) or 4/5/6 (décasyllabe) | fixed initial stress; **prepositions take the stress** of their noun (ambivalent in metre); enclitics (*se, si, mi, jsem…*) unstressed; vowel length marked separately |
 | rhyme | from the last stressed vowel; promoted rhymes (*temperate / date*), slant & consonance only nearby and same gender | phoneme rhyme from a rough G2P, **masculine never with feminine**, richness (pauvre / suffisante / riche) | from the **penultimate vowel** for two-syllable endings (*odbila / svítila*), one syllable for monosyllables, final devoicing (*květ / pohled*) |
 
-Shared: metre fitting by edit-distance against foot templates (with licences: feminine ending, headless line, catalexis, anacrusis, initial inversion) — close calls between two feet are settled by a strict, syllable-for-slot hearing, and a line with the right count is always read against the poem's own metre — ambiguity reporting (Czech iamb ↔ trochee), rhyme-scheme lettering, devices (alliteration, assonance, internal rhyme, anaphora, epistrophe, refrain, enjambment, rejet, caesura, apostrophe, volta, lipogram, diérèse, e muet), **form detection** (Shakespearean / Petrarchan / French / Spenserian sonnet, ottava rima, rhyme royal, rubai, villanelle, terza rima, triolet, pantoum, ghazal, sestina, rondeau, limerick, haiku, tanka, cinquain, ballad stanza, blank verse, couplets, free verse, **rap verse**), and a **5D signature** — Sound, Measure, Shape, Image, Voice.
+Shared: metre fitting by edit-distance against foot templates (with licences: feminine ending, headless line, catalexis, anacrusis, initial inversion) — close calls between two feet are settled by a strict, syllable-for-slot hearing, and a line with the right count is always read against the poem's own metre — ambiguity reporting (Czech iamb ↔ trochee), rhyme-scheme lettering, devices (alliteration, assonance, internal rhyme, anaphora, epistrophe, refrain, enjambment, rejet, caesura, apostrophe, volta, lipogram, **acrostic**, diérèse, e muet), **form detection** (Shakespearean / Petrarchan / French / Spenserian sonnet, ottava rima, rhyme royal, rubai, villanelle, terza rima, triolet, pantoum, ghazal, sestina, rondeau, limerick, haiku, tanka, cinquain, ballad stanza, blank verse, couplets, free verse, **rap verse**), and a **5D signature** — Sound, Measure, Shape, Image, Voice.
 
 **Flow** (`lib/prosody/flow.ts`) hears rhyme the way rappers do: runs of 1–4 vowel sounds, across word boundaries, recurring within four bars — multisyllabic, internal, mosaic and chained families mapped onto every syllable, with density and syllables-per-bar.
 
@@ -166,6 +168,7 @@ app/                 stations (Bridge, Lab, Loom, Transpose, Dojo, Atlas, Librar
 lib/prosody/         the engine (en, fr, cs, meter, rhyme, devices, form, flow, skeleton)
   inspect.ts         the line inspector: feet, licences, counting decisions — explained in three languages
   score.ts           a poem as timed events (pulse / beat) for the player
+  acrostic.ts        what the line initials spell, read downward
   slice.ts           an excerpt of an analysed poem as an analysis of its own
 lib/dojo/            drill types; lib/server/dojo.ts sets the questions
 lib/atlas/           the semantic net (trilingual nodes)
