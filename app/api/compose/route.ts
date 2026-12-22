@@ -1,9 +1,10 @@
 import { Output, streamText } from "ai";
 import { z } from "zod";
-import { gatewayOptions, hasGateway, MODELS } from "@/lib/ai/config";
+import { gatewayOptions, hasGateway, limits, MODELS } from "@/lib/ai/config";
 import { centoCandidates, centoPoem } from "@/lib/ai/offline";
 import { chaosInstruction, describeSkeletonForPrompt, LANG_NAME, POET, registerBrief, STEERS } from "@/lib/ai/prompts";
 import { joinStanzas, MISS, repairCandidates } from "@/lib/ai/repair";
+import { watchStream } from "@/lib/ai/watch";
 import { NODES } from "@/lib/atlas/nodes";
 import { fitSkeleton, formSkeleton } from "@/lib/prosody/skeleton";
 import type { Lang, Skeleton } from "@/lib/prosody/types";
@@ -138,6 +139,7 @@ export async function POST(req: Request) {
           : `${common}\n\nThe whole form:\n${contract}\n\nThe poem:\n${poemSoFar}\n\nRewrite line ${index + 1} (“${lines[index]}”). ${target}\n\nOffer ${k} variations that keep what is alive in it and change one thing each. "move": 3–8 words. "technique": one Atlas id from: ${TECHNIQUES.slice(0, 80).join(", ")}.`;
     }
 
+    const watch = watchStream("compose");
     const result = streamText({
       model: MODELS.poet,
       instructions: POET,
@@ -146,7 +148,8 @@ export async function POST(req: Request) {
       output: Output.array({ element, minItems: k, maxItems: k }),
       providerOptions: gatewayOptions([`compose:${b.mode}`]),
       abortSignal: signal,
-      onError: ({ error }) => console.error("[compose]", error),
+      ...limits({ seconds: 75, tokens: b.mode === "draft" ? 8000 + k * (s?.lines.length ?? 40) * 60 : 8000 }),
+      ...watch.callbacks,
     });
     let c = 0;
     const misses: { n: number; id: string; text: string; notes: string[]; score: number; move: string; technique: string }[] = [];
@@ -155,6 +158,7 @@ export async function POST(req: Request) {
       if (b.mode === "draft") {
         const text = e.text.replace(/\\n/g, "\n").trim();
         emit({ type: "candidate", id: `d${c++}`, text, move: e.move, technique: e.technique, fit: scoreDraft(b.lang, b.ui, s, text) });
+        if (c === k) break;
         continue;
       }
       const text = e.text.split("\n")[0].trim();
@@ -165,7 +169,13 @@ export async function POST(req: Request) {
         const f = scoreLine(b.lang, "en", s, withCandidate(text), index);
         if (f.score !== null && f.score < MISS && f.notes.length) misses.push({ n: c, id, text, notes: f.notes, score: f.score, move: e.move, technique: e.technique });
       }
+      if (c === k) break; // the SDK fails the whole stream over one element too many, and these are already on the table
     }
+
+    // The SDK's stream ends quietly on a failure. What arrived stays on the table; the reader is told why no more came.
+    const failed = watch.failure();
+    if (failed && c < k) throw failed;
+    if (!c) throw new Error("The poet returned nothing usable. Ask again.");
 
     // The harness, closed: candidates that miss their slot go back once with the engine's notes.
     if (s && misses.length && !signal.aborted) {

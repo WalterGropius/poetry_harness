@@ -62,5 +62,6 @@ export const ENGINE_KEYS = [
   "device:epistrophe", "device:refrain", "device:enjambment", "device:caesura", "device:rejet",
   "device:apostrophe", "device:rhetorical-question", "device:exclamation", "device:repetition",
   "device:lipogram", "device:diaeresis", "device:e-muet", "device:volta",
+  "device:acrostic",
 ] as const;
 export type EngineKey = (typeof ENGINE_KEYS)[number];

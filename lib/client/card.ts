@@ -5,6 +5,7 @@
  * onto a canvas with the page's own fonts, so it exports as a PNG with nothing uploaded.
  */
 import type { Lang } from "@/lib/atlas/types";
+import { LETTERS } from "@/lib/prosody/letters";
 import { accents } from "@/lib/prosody/score";
 import type { Analysis, Signature } from "@/lib/prosody/types";
 import { FAMILY_COLORS } from "./hooks";
@@ -33,7 +34,6 @@ const PALETTE: Record<CardTheme, { bg: string; plate: string; line: string; ink:
 const VERSE = '"Newsreader Variable", "Newsreader", Georgia, serif';
 const SANS = '"Inter Tight Variable", "Inter Tight", system-ui, sans-serif';
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWYZ";
 
 function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, tracking: number) {
   let at = x;

@@ -1,9 +1,10 @@
 import { Output, streamText } from "ai";
 import { z } from "zod";
-import { gatewayOptions, hasGateway, MODELS } from "@/lib/ai/config";
+import { gatewayOptions, hasGateway, limits, MODELS } from "@/lib/ai/config";
 import { centoPoem } from "@/lib/ai/offline";
 import { analysisDigest, chaosInstruction, describeSkeletonForPrompt, LANG_NAME, POET, registerBrief } from "@/lib/ai/prompts";
 import { joinStanzas, repairPoem } from "@/lib/ai/repair";
+import { watchStream } from "@/lib/ai/watch";
 import { extractSkeleton, fitSkeleton } from "@/lib/prosody/skeleton";
 import { analyzeText, litNodes } from "@/lib/server/engine";
 import { body } from "@/lib/server/http";
@@ -67,6 +68,7 @@ export async function POST(req: Request) {
       ]
         .filter((x) => x !== "")
         .join("\n");
+      const watch = watchStream("transpose");
       const result = streamText({
         model: MODELS.poet,
         instructions: POET,
@@ -75,14 +77,20 @@ export async function POST(req: Request) {
         output: Output.array({ element: z.object({ text: z.string() }), minItems: n, maxItems: n }),
         providerOptions: gatewayOptions(["transpose"]),
         abortSignal: signal,
-        onError: ({ error }) => console.error("[transpose]", error),
+        ...limits({ seconds: 110, tokens: 8000 + n * 60 }),
+        ...watch.callbacks,
       });
       let i = 0;
       for await (const el of result.elementStream) {
         const text = (el as { text: string }).text.replace(/^\s*\d+[.)]\s*/, "").trim();
         lines.push(text);
         emit({ type: "line", i: i++, text });
+        if (i === n) break; // the SDK fails the whole stream over a line too many, and the poem is already here
       }
+      // The SDK's stream ends quietly on a failure; a poem cut short must not be measured as if it were whole.
+      const failed = watch.failure();
+      if (failed && lines.length < n) throw failed;
+      if (!lines.length) throw new Error("The poet returned nothing usable. Try again.");
     }
     lines = lines.slice(0, n);
     let out = analyzeText(joinStanzas(lines, s), target);

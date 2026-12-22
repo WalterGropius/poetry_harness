@@ -1,6 +1,7 @@
 import { experimental_decide } from "ai";
 import { z } from "zod";
-import { hasGateway, MODELS } from "@/lib/ai/config";
+import { hasGateway, limits, MODELS } from "@/lib/ai/config";
+import { explain } from "@/lib/ai/watch";
 import { body as readBody } from "@/lib/server/http";
 
 export const maxDuration = 30;
@@ -23,16 +24,18 @@ export async function POST(req: Request) {
       questions[`image_${i}`] = { type: "score", instructions: `Candidate ${i + 1}: how concrete and surprising is its imagery?`, criteria: ["abstract or generic", "a clear image", "a vivid, specific, surprising image"] };
       questions[`fresh_${i}`] = { type: "boolean", instructions: `Candidate ${i + 1}: does it avoid cliché and stock phrasing?` };
     });
+    const { timeout, ...caps } = limits({ seconds: 20, tokens: 2000 });
     const r = await experimental_decide({
       model: MODELS.judge,
       state: { poem_so_far: body.context ?? "", language: body.lang ?? "", candidates: cands.map((text, i) => ({ n: i + 1, text })) },
       questions,
-      abortSignal: req.signal,
+      ...caps,
+      abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(timeout)]),
     });
     const answers = r.answers as Record<string, { score?: number; probability?: number }>;
     const scores = cands.map((_, i) => ({ image: (answers[`image_${i}`]?.score ?? 0) / 2, fresh: answers[`fresh_${i}`]?.probability ?? null }));
     return Response.json({ offline: false, model: MODELS.judge, scores });
   } catch (err) {
-    return Response.json({ offline: false, error: err instanceof Error ? err.message : String(err), scores: [] });
+    return Response.json({ offline: false, error: explain(err), scores: [] });
   }
 }

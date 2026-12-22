@@ -3077,6 +3077,7 @@ export const NODES: AtlasNode[] = [
       "Báseň, jejíž počáteční písmena čtená shora dolů tvoří slovo nebo jméno. Žalm 119 řadí své sloky podle hebrejské abecedy, Villon ukryl své jméno do balad a závěrečná báseň Carrollovy Alenky v říši za zrcadlem skládá jméno Alice Pleasance Liddell.",
     ),
     langs: ["en", "fr", "cs"],
+    engine: "device:acrostic",
     links: ["villon", "ballade", "lipogram", "snowball"],
     exercise: t(
       "Write an acrostic on the name of a place, where no line mentions the place itself.",

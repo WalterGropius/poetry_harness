@@ -14,8 +14,8 @@ export function useBabel(word: string | null, lang: Lang) {
     if (!word) return;
     let live = true;
     fetch("/api/babel", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ word, lang }) })
-      .then((r) => r.json())
-      .then((j: BabelResult) => live && setRes({ key, data: j }))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: BabelResult | null) => live && setRes({ key, data: j }))
       .catch(() => live && setRes({ key, data: null }));
     return () => {
       live = false;

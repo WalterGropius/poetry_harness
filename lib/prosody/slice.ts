@@ -1,3 +1,4 @@
+import { letterAt } from "./letters";
 import type { Analysis } from "./types";
 
 /**
@@ -14,7 +15,7 @@ export function sliceAnalysis(a: Analysis, from: number, to: number, opts: { rel
   const relabel = new Map<string, string>();
   const letterOf = (x: string) => {
     if (!opts.reletter || !x || x === "x") return x;
-    if (!relabel.has(x)) relabel.set(x, "ABCDEFGHIJKLMNOPQRSTUVWYZ"[relabel.size % 25]);
+    if (!relabel.has(x)) relabel.set(x, letterAt(relabel.size));
     return relabel.get(x)!;
   };
   // A letter that has no partner inside the excerpt is, here, unrhymed.

@@ -1,5 +1,6 @@
 import { richness as frRichness } from "./fr";
 import { looseTail } from "./cs";
+import { letterAt } from "./letters";
 import type { Lang, Line, RhymeInfo, RhymePair, RhymeQuality } from "./types";
 
 const RANK: Record<RhymeQuality, number> = { identical: 3, rich: 4, perfect: 3.5, weak: 2, slant: 1, none: 0 };
@@ -78,8 +79,6 @@ export function compareRhyme(a: RhymeInfo, b: RhymeInfo, lang: Lang): { quality:
   return { quality: "none", richness: 0 };
 }
 
-const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWYZ";
-
 /**
  * Assign rhyme letters. A line takes the letter of the best earlier partner:
  * full rhymes are sought across the poem (sonnet octaves, villanelle refrains),
@@ -143,7 +142,7 @@ export function assignScheme(lines: Line[], lang: Lang): { letters: string[]; pa
     if (!l.rhyme) return "";
     const g = find(i);
     if ((counts.get(g) ?? 0) < 2) return "x";
-    if (!relabel.has(g)) relabel.set(g, LETTERS[li++ % LETTERS.length]);
+    if (!relabel.has(g)) relabel.set(g, letterAt(li++));
     return relabel.get(g)!;
   });
   return { letters, pairs };

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/atlas/types";
 import { t as translate, type DictKey } from "@/lib/i18n";
+import { LETTERS } from "@/lib/prosody/letters";
 import type { Analysis, Skeleton } from "@/lib/prosody/types";
 import { useVerso } from "./store";
 
@@ -50,12 +51,16 @@ export async function analyzeOnce(text: string, lang: Lang | "auto") {
   return (await r.json()) as AnalysisResult;
 }
 
-/** POST and consume an NDJSON event stream. Returns an abort function. */
+/** POST and consume an NDJSON event stream. Returns an abort function; an aborted stream says nothing more. */
 export function streamNdjson(url: string, body: unknown, onEvent: (e: Record<string, unknown> & { type: string }) => void, onEnd?: () => void): () => void {
   const ctl = new AbortController();
   (async () => {
     try {
       const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+      if (!res.ok) {
+        const said = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        throw new Error(typeof said?.error === "string" ? said.error : `HTTP ${res.status}`);
+      }
       if (!res.body) throw new Error(`HTTP ${res.status}`);
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -70,9 +75,10 @@ export function streamNdjson(url: string, body: unknown, onEvent: (e: Record<str
       }
       if (buf.trim()) onEvent(JSON.parse(buf));
     } catch (err) {
-      if ((err as Error).name !== "AbortError") onEvent({ type: "error", message: (err as Error).message });
+      if (!ctl.signal.aborted) onEvent({ type: "error", message: (err as Error).message });
     } finally {
-      onEnd?.();
+      // An aborted run has usually been replaced by a new one: its end must not be taken for the new one's.
+      if (!ctl.signal.aborted) onEnd?.();
     }
   })();
   return () => ctl.abort();
@@ -87,12 +93,18 @@ let statusCache: Promise<Status> | null = null;
 export function useStatus(): Status | null {
   const [s, setS] = useState<Status | null>(null);
   useEffect(() => {
-    statusCache ??= fetch("/api/status").then((r) => r.json());
-    statusCache.then(setS).catch(() => setS(null));
+    statusCache ??= fetch("/api/status").then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    });
+    statusCache.then(setS).catch(() => {
+      statusCache = null; // ask again next time
+      setS(null);
+    });
   }, []);
   return s;
 }
 
 /** Rhyme-family palette: distinct in both hulls. */
 export const FAMILY_COLORS = ["#ff8a5b", "#7fd1c7", "#f2c14e", "#b39dfa", "#8bd17c", "#ff7eb6", "#6fb7ff", "#e8a87c", "#c3e86b", "#f59f9f", "#9ad0ff", "#d9a0ff"];
-export const LETTER_COLORS: Record<string, string> = Object.fromEntries("ABCDEFGHIJKLMNOPQRSTUVWYZ".split("").map((c, i) => [c, FAMILY_COLORS[i % FAMILY_COLORS.length]]));
+export const LETTER_COLORS: Record<string, string> = Object.fromEntries(LETTERS.split("").map((c, i) => [c, FAMILY_COLORS[i % FAMILY_COLORS.length]]));

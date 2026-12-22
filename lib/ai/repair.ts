@@ -1,7 +1,8 @@
 import "server-only";
 /**
  * The harness, closed: what the poet writes goes back through the engine, and the lines the
- * engine says miss the contract are sent back ONCE with its exact notes. The engine never
+ * engine says miss the contract are sent back with its exact notes: a single line
+ * once, a whole poem at most twice. The engine never
  * rewrites anything itself — it only measures, twice — and a rewrite is kept only if it measures better.
  */
 import { Output, generateText } from "ai";
@@ -10,7 +11,7 @@ import type { Lang } from "@/lib/atlas/types";
 import { fitSkeleton } from "@/lib/prosody/skeleton";
 import type { Skeleton, SkeletonFit } from "@/lib/prosody/types";
 import { analyzeText } from "@/lib/server/engine";
-import { gatewayOptions, MODELS } from "./config";
+import { gatewayOptions, limits, MODELS } from "./config";
 import { LANG_NAME, POET } from "./prompts";
 
 /** A line misses when its fit is poor for a reason the engine can name. */
@@ -96,18 +97,28 @@ export async function repairPoem(opts: { lines: string[]; skeleton: Skeleton; la
       `Count before you answer: say each new line slowly, syllable by syllable${lang === "fr" ? " (a mute e counts before a consonant, vanishes before a vowel and at the line end)" : ""}. Return exactly ${misses.length} elements: "line" is the line number, "text" the new line (no numbering).`,
     ].join("\n");
 
-    const res = await generateText({
-      model: MODELS.poet,
-      instructions: POET,
-      prompt,
-      reasoning: "low",
-      output: Output.array({ element: z.object({ line: z.number().int(), text: z.string() }), minItems: 1, maxItems: misses.length }),
-      providerOptions: gatewayOptions([`${opts.tag}:repair`]),
-      abortSignal: opts.signal,
-    });
+    let rewrites: { line: number; text: string }[];
+    try {
+      const res = await generateText({
+        model: MODELS.poet,
+        instructions: POET,
+        prompt,
+        reasoning: "low",
+        output: Output.array({ element: z.object({ line: z.number().int(), text: z.string() }), minItems: 1, maxItems: misses.length }),
+        providerOptions: gatewayOptions([`${opts.tag}:repair`]),
+        abortSignal: opts.signal,
+        ...limits({ seconds: 25, tokens: 8000 }),
+      });
+      rewrites = res.output ?? [];
+    } catch (err) {
+      // A later pass that fails must not cost the rewrites an earlier one already won.
+      if (!changed.size || opts.signal?.aborted) throw err;
+      console.error(`[${opts.tag} repair, pass ${pass + 1}]`, err);
+      break;
+    }
 
     let improved = false;
-    for (const r of res.output ?? []) {
+    for (const r of rewrites) {
       const k = r.line - 1;
       const text = r.text.replace(/^\s*\d+[.)]\s*/, "").split("\n")[0].trim();
       if (!wanted.has(k) || !text || text === lines[k]) continue;
@@ -152,6 +163,7 @@ export async function repairCandidates(opts: { poem: string[]; index: number; sk
     output: Output.array({ element: z.object({ n: z.number().int(), text: z.string() }), minItems: 1, maxItems: items.length }),
     providerOptions: gatewayOptions(["compose:repair"]),
     abortSignal: opts.signal,
+    ...limits({ seconds: 25, tokens: 8000 }),
   });
   const valid = new Set(items.map((i) => i.n));
   for (const r of res.output ?? []) {

@@ -30,6 +30,8 @@ The syllable being sounded lights up in the poem. `space` plays and stops in the
 
 Click a line number in the Lab and the **line inspector** (`lib/prosody/inspect.ts`) lays it out foot by foot and says, in plain words and in your interface language, what the line does: *initial inversion* (“Sometime too hot…”), *spondee* (“Rough winds”), *pyrrhic*, *feminine ending*, *headless*, *catalectic*, *anacrusis*; in French which e muets are counted, elided or dropped at the line end, where the diérèse falls, the césure and the *coupes* (`2/4//2/4`); in Czech the proclitic groups (*ku lásce*), syllabic r / l, the monosyllabic upbeat and the dactylic incipit. The scansion view marks the **beats** (`/ \ x`) over the words' own stress (shading), with foot bars — the tension between the two is the poem's rhythm.
 
+It also reads down the margin. Paste the poem that closes *Through the Looking-Glass* and the engine finds **ALICE PLEASANCE LIDDELL**; paste Villon's ballade for his mother and he signs it (`lib/prosody/acrostic.ts`).
+
 The same panel lists **what the engine heard** (every device, hover to see it in the poem), and from there a poem can be **saved** to your shelf, sent as a **share link** (the poem rides compressed in the URL fragment — nothing is uploaded), or exported as a **poem card** (PNG): the text underlined by its own scansion, rhyme letters, the 5D signature.
 
 ## Train the ear — the Dojo (`lib/server/dojo.ts`)
@@ -58,7 +60,7 @@ Deterministic, fast, offline. No model is asked to count.
 | stress | lexical stress; monosyllables metrically flexible; poetic variants chosen by the poem's own norm (*ev'ry, temp'rate, fire*) | accent tonique on the word's last full syllable; **césure** at 6 (alexandrin) or 4/5/6 (décasyllabe) | fixed initial stress; **prepositions take the stress** of their noun (ambivalent in metre); enclitics (*se, si, mi, jsem…*) unstressed; vowel length marked separately |
 | rhyme | from the last stressed vowel; promoted rhymes (*temperate / date*), slant & consonance only nearby and same gender | phoneme rhyme from a rough G2P, **masculine never with feminine**, richness (pauvre / suffisante / riche) | from the **penultimate vowel** for two-syllable endings (*odbila / svítila*), one syllable for monosyllables, final devoicing (*květ / pohled*) |
 
-Shared: metre fitting by edit-distance against foot templates (with licences: feminine ending, headless line, catalexis, anacrusis, initial inversion) — close calls between two feet are settled by a strict, syllable-for-slot hearing, and a line with the right count is always read against the poem's own metre — ambiguity reporting (Czech iamb ↔ trochee), rhyme-scheme lettering, devices (alliteration, assonance, internal rhyme, anaphora, epistrophe, refrain, enjambment, rejet, caesura, apostrophe, volta, lipogram, diérèse, e muet), **form detection** (Shakespearean / Petrarchan / French / Spenserian sonnet, ottava rima, rhyme royal, rubai, villanelle, terza rima, triolet, pantoum, ghazal, sestina, rondeau, limerick, haiku, tanka, cinquain, ballad stanza, blank verse, couplets, free verse, **rap verse**), and a **5D signature** — Sound, Measure, Shape, Image, Voice.
+Shared: metre fitting by edit-distance against foot templates (with licences: feminine ending, headless line, catalexis, anacrusis, initial inversion) — close calls between two feet are settled by a strict, syllable-for-slot hearing, and a line with the right count is always read against the poem's own metre — ambiguity reporting (Czech iamb ↔ trochee), rhyme-scheme lettering, devices (alliteration, assonance, internal rhyme, anaphora, epistrophe, refrain, enjambment, rejet, caesura, apostrophe, volta, lipogram, **acrostic**, diérèse, e muet), **form detection** (Shakespearean / Petrarchan / French / Spenserian sonnet, ottava rima, rhyme royal, rubai, villanelle, terza rima, triolet, pantoum, ghazal, sestina, rondeau, limerick, haiku, tanka, cinquain, ballad stanza, blank verse, couplets, free verse, **rap verse**), and a **5D signature** — Sound, Measure, Shape, Image, Voice.
 
 **Flow** (`lib/prosody/flow.ts`) hears rhyme the way rappers do: runs of 1–4 vowel sounds, across word boundaries, recurring within four bars — multisyllabic, internal, mosaic and chained families mapped onto every syllable, with density and syllables-per-bar.
 
@@ -79,6 +81,8 @@ All model calls use AI SDK v7 with plain gateway model strings (`lib/ai/config.t
 
 Every generated candidate is re-analysed by the engine and scored against the target skeleton before you see it — and **the loop is closed** (`lib/ai/repair.ts`): lines that miss the contract are sent back to the poet with the engine's exact notes (“9 for 10 syllables; should rhyme with line 2”), at most twice, and a rewrite is kept only if the poem as a whole then measures better. The engine never rewrites a word; it only measures. Transpose reports what it did (“4 lines rewritten on the engine's notes · fit 93% → 100%”), the Loom marks a repaired candidate.
 
+**When a model fails** the station says so, with the reason, and keeps what had already arrived: a passing failure is retried, a call that hangs is given up at its time limit, and closing the page stops the model. Each call has a token ceiling (see [Configuration](#configuration)).
+
 **Offline twins.** Without a gateway key (or with `VERSO_OFFLINE=1`) nothing breaks: the engine, the player, the Dojo, the line inspector and the lexicon are fully local, the Lens composes its reading deterministically, and the Loom/Transpose become a **cento machine** — lines drawn from the public-domain library that fit the skeleton's syllables and rhymes.
 
 ## The Loom is also a desk
@@ -91,15 +95,54 @@ The reading of a poem is composed live by the model as a [json-render](https://j
 
 ## Run it
 
+Needs Node 22.12 or newer. No key is required: without one VERSO runs on its offline twins.
+
 ```bash
-npm install
-cp .env.example .env.local   # add AI_GATEWAY_API_KEY, or leave empty for offline twins
+npm ci
+cp .env.example .env.local   # optional: add AI_GATEWAY_API_KEY for the model-written parts
 npm run dev
 ```
 
 Open http://localhost:3000. Number keys `1`–`8` jump between stations and `?` shows the whole keyboard map; in the Loom, `⏎` asks for candidates and `1`–`6` keep one; in the Dojo, digits answer and `⏎` checks.
 
-Deploy on Vercel: import the repo; the gateway authenticates with the deployment's OIDC token, no key needed.
+The stations are thin: everything they know comes from the API, so you can try the engine from a terminal while the server runs (syllables, rhyme letter, metre):
+
+```bash
+curl -s localhost:3000/api/analyze -H 'content-type: application/json' \
+  -d '{"text":"She walks in beauty, like the night\nOf cloudless climes and starry skies;\nAnd all that’s best of dark and bright\nMeet in her aspect and her eyes;"}' \
+  | node -pe 'const {analysis: a} = JSON.parse(require("fs").readFileSync(0)); a.lines.map(l => [l.count, l.letter, l.meter.template, l.text].join("  ")).join("\n")'
+```
+
+```
+8  A  x/x/x/x/  She walks in beauty, like the night
+8  B  x/x/x/x/  Of cloudless climes and starry skies;
+8  A  x/x/x/x/  And all that’s best of dark and bright
+8  B  x/x/x/x/  Meet in her aspect and her eyes;
+```
+
+| script | does |
+|---|---|
+| `npm run dev` · `npm run build` · `npm start` | develop · build · serve the build |
+| `npm test` | engine, drills, and the model routes against a scripted gateway: no key, no network |
+| `npm run typecheck` · `npm run lint` | types (generates Next's route types first) · ESLint |
+
+CI runs all of them on every pull request.
+
+### Configuration
+
+Everything is an environment variable, and everything is optional (`.env.example`):
+
+| variable | default | |
+|---|---|---|
+| `AI_GATEWAY_API_KEY` | — | the gateway key; on Vercel the deployment's OIDC token is used instead |
+| `VERSO_POET_MODEL`, `VERSO_READER_MODEL`, `VERSO_JUDGE_MODEL` | see [Models](#models--everything-through-vercel-ai-gateway) | any gateway model id, e.g. `anthropic/claude-haiku-5.5` for cheap drafts |
+| `VERSO_FALLBACK_MODELS` | `anthropic/claude-sonnet-5.5` | comma-separated, tried in order; `none` for no fallback |
+| `VERSO_MAX_OUTPUT_TOKENS` | 8 000–32 000 by task | the most one call may write, reasoning included |
+| `VERSO_TIMEOUT_MS` | 20–110 s by task | when a call is given up |
+| `VERSO_MAX_RETRIES` | 2 | retries after an overload or a rate limit |
+| `VERSO_OFFLINE` | — | `1` forces the offline twins |
+
+Deploy on Vercel: import the repo; the gateway authenticates with the deployment's OIDC token, no key needed. VERSO has no login, so a public deployment spends your credit on anyone's poems: protect the deployment, or set a budget in the gateway.
 
 > Behind an HTTPS proxy (some sandboxes), Node's built-in `fetch` ignores `HTTPS_PROXY`; start with `NODE_USE_ENV_PROXY=1 npm run dev` (Node ≥ 22.21).
 
@@ -125,14 +168,16 @@ app/                 stations (Bridge, Lab, Loom, Transpose, Dojo, Atlas, Librar
 lib/prosody/         the engine (en, fr, cs, meter, rhyme, devices, form, flow, skeleton)
   inspect.ts         the line inspector: feet, licences, counting decisions — explained in three languages
   score.ts           a poem as timed events (pulse / beat) for the player
+  acrostic.ts        what the line initials spell, read downward
   slice.ts           an excerpt of an analysed poem as an analysis of its own
 lib/dojo/            drill types; lib/server/dojo.ts sets the questions
 lib/atlas/           the semantic net (trilingual nodes)
-lib/ai/              gateway config, the poet's voice, registers, the repair loop, offline twins
+lib/ai/              gateway config and call limits, failure watch, the poet's voice, registers, the repair loop, offline twins
 lib/genui/           Lens catalog + deterministic spec
 lib/client/          local-first store, player, share links, poem cards, toasts
 lib/lexicon/         word lists and the poets' frequency tiers
 components/          tactile UI kit (keys, dials, tracks, screens), poem views, player, inspector, Atlas graph, Lens registry
 scripts/             build-lexicon.mjs — rebuild the frequency tiers from Wikisource
-tests/               engine regression tests on real poems; inspector, score, forms, Dojo, share links
+tests/               engine regression tests on real poems; inspector, score, forms, Dojo, share links;
+                     the model routes against a scripted gateway (fake-gateway.ts)
 ```

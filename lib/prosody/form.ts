@@ -1,3 +1,4 @@
+import { letterAt } from "./letters";
 import type { Device, FormGuess, Lang, Line } from "./types";
 
 interface FormInput {
@@ -160,7 +161,7 @@ export function normalizeScheme(s: string): string {
   return [...s]
     .map((c) => {
       if (c === "x") return "x";
-      if (!map.has(c)) map.set(c, "ABCDEFGHIJKLMNOPQRSTUVWYZ"[k++]);
+      if (!map.has(c)) map.set(c, letterAt(k++));
       return map.get(c)!;
     })
     .join("");
